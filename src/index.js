@@ -1,17 +1,22 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import './index.css';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import createSagaMiddleware from 'redux-saga';
 import App from './App';
-import reportWebVitals from './reportWebVitals';
+import reducer, { boot } from './application/state';
+import { createStudySaga } from './application/sagas';
+import { openStream, request } from './infrastructure/api';
+import { getGames, getArchives } from './infrastructure/archive';
+import './index.css';
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
-
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals();
+const saga = createSagaMiddleware();
+const store = configureStore({ reducer, middleware: (defaults) => defaults({ thunk: false }).concat(saga) });
+saga.run(createStudySaga({
+  openStream, getGames, getArchives,
+  avatar: async (name, signal) => (await request(`/archive/players/${encodeURIComponent(name)}`, { signal })).avatar,
+  copyText: (value) => navigator.clipboard.writeText(value),
+  scrollToReview: () => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' }),
+}));
+store.dispatch(boot());
+ReactDOM.createRoot(document.getElementById('root')).render(<Provider store={store}><App /></Provider>);

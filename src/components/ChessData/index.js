@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Chess } from 'chess.js';
-import { getArchives, getGames } from '../../services/getChessData';
+import React from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { actions, loadGames, loadMonths, PAGE_SIZE, studyArchive, visibleGames } from '../../application/state';
+import Player from './Player';
 
 const formatArchiveMonth = (link) => {
   const [year, month] = link.split('/').slice(-2).map(Number);
@@ -8,56 +9,11 @@ const formatArchiveMonth = (link) => {
   return new Date(year, month - 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
 };
 
-const ChessData = ({ setCurrentGame }) => {
-  const [archives, setArchives] = useState([]);
-  const [archiveLink, setArchiveLink] = useState('');
-  const [fetchingArchives, setFetchingArchives] = useState(true);
-  const [fetchingGames, setFetchingGames] = useState(false);
-  const [games, setGames] = useState([]);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getArchives()
-      .then((links) => {
-        if (active) setArchives(Array.isArray(links) ? [...links].reverse() : []);
-      })
-      .catch(() => {
-        if (active) setError('Chess.com archives could not be loaded right now.');
-      })
-      .finally(() => {
-        if (active) setFetchingArchives(false);
-      });
-    return () => { active = false; };
-  }, []);
-
-  const selectedMonth = useMemo(() => archives.find((link) => link === archiveLink), [archiveLink, archives]);
-
-  const handleGetGames = async () => {
-    if (!selectedMonth) return;
-    setFetchingGames(true);
-    setError('');
-    try {
-      const monthGames = await getGames(selectedMonth);
-      setGames(Array.isArray(monthGames) ? monthGames : []);
-      if (!monthGames?.length) setError('No games found for this month. Choose another archive month.');
-    } catch (requestError) {
-      setError('Could not load games from this month. Please try again.');
-    } finally {
-      setFetchingGames(false);
-    }
-  };
-
-  const handleStudyGame = (pgn) => {
-    try {
-      const chess = new Chess();
-      chess.loadPgn(pgn);
-      setCurrentGame(chess, 'pgn');
-      document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
-    } catch (error) {
-      setError('This archived game could not be opened.');
-    }
-  };
+export default function ChessData() {
+  const dispatch = useDispatch();
+  const archive = useSelector((state) => state.archive);
+  const { months: archives, month: archiveLink, loadingMonths: fetchingArchives, loadingGames: fetchingGames, games, error, page, avatars } = archive;
+  const pageCount = Math.ceil(games.length / PAGE_SIZE);
 
   return (
     <div className="archive-content">
@@ -75,18 +31,18 @@ const ChessData = ({ setCurrentGame }) => {
         <select
           id="year-select"
           value={archiveLink}
-          onChange={(event) => { setArchiveLink(event.target.value); setGames([]); setError(''); }}
+          onChange={(event) => dispatch(actions.month(event.target.value))}
           disabled={fetchingArchives || !archives.length}
         >
           <option value="">{fetchingArchives ? 'Loading archive…' : 'Select a month'}</option>
           {archives.map((link) => <option key={link} value={link}>{formatArchiveMonth(link)}</option>)}
         </select>
-        <button className="secondary-button" type="button" onClick={handleGetGames} disabled={!archiveLink || fetchingGames}>
+        <button className="secondary-button" type="button" onClick={() => dispatch(loadGames())} disabled={!archiveLink || fetchingGames}>
           {fetchingGames ? 'Loading games…' : 'Show games'} <span aria-hidden="true">→</span>
         </button>
       </div>
 
-      {error && <p className="archive-message" role="status">{error}</p>}
+      {error && <p className="archive-message" role="status">{error} {!archives.length && <button className="quiet-button" onClick={() => dispatch(loadMonths())}>Retry archive</button>}</p>}
       {!error && games.length === 0 && !fetchingGames && (
         <div className="archive-empty">Choose a month to bring one of your games into the review board.</div>
       )}
@@ -94,18 +50,12 @@ const ChessData = ({ setCurrentGame }) => {
         <div className="archive-results">
           <div className="archive-results-heading"><strong>{formatArchiveMonth(archiveLink)}</strong><span>{games.length} games</span></div>
           <div className="archive-game-list">
-            {games.map((game, index) => (
+            {visibleGames(archive).map((game, index) => (
               <article className="archive-game-card" key={`${game.url}-${index}`}>
                 <div className="archive-matchup">
-                  <div className="archive-player">
-                    <img src={game.white.avatar} alt="" loading="lazy" />
-                    <span><strong>{game.white.username}</strong><small>{game.white.rating || '—'}</small></span>
-                  </div>
+                  <Player player={game.white} color="white" avatar={avatars[game.white.username]} />
                   <span className="versus">vs</span>
-                  <div className="archive-player">
-                    <img src={game.black.avatar} alt="" loading="lazy" />
-                    <span><strong>{game.black.username}</strong><small>{game.black.rating || '—'}</small></span>
-                  </div>
+                  <Player player={game.black} color="black" avatar={avatars[game.black.username]} />
                 </div>
                 <div className="archive-game-meta">
                   <span className={`result-tag result-${String(game.result || '').toLowerCase()}`}>{game.result || 'Game'}</span>
@@ -113,16 +63,19 @@ const ChessData = ({ setCurrentGame }) => {
                   <span>{game.end_time || ''}</span>
                 </div>
                 <div className="archive-game-actions">
-                  <button className="primary-button" type="button" onClick={() => handleStudyGame(game.pgn)}>Study this game</button>
+                  <button className="primary-button" type="button" onClick={() => dispatch(studyArchive(game.pgn))}>Study this game</button>
                   <a href={game.url} target="_blank" rel="noreferrer">Chess.com ↗</a>
                 </div>
               </article>
             ))}
           </div>
+          {pageCount > 1 && <nav aria-label="Archive pages" className="archive-controls">
+            <button className="quiet-button" disabled={!page} onClick={() => dispatch(actions.page(page - 1))}>Previous page</button>
+            <span>{page + 1} / {pageCount}</span>
+            <button className="quiet-button" disabled={page + 1 >= pageCount} onClick={() => dispatch(actions.page(page + 1))}>Next page</button>
+          </nav>}
         </div>
       )}
     </div>
   );
-};
-
-export default ChessData;
+}

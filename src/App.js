@@ -1,89 +1,18 @@
-import React, { useState } from 'react';
-import { Chess, validateFen } from 'chess.js';
+import React from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { actions, analyze } from './application/state';
 import GameSubmission from './components/GameSubmission';
 import GameData from './components/GameData';
 import CurrentGame from './components/CurrentGame';
 import PreviewGames from './components/PreviewGames';
 import ChessData from './components/ChessData';
 import AnalysisControls from './components/AnalysisControls';
-import { gameReset, getPreviews } from './services';
 import './App.css';
 
 const App = () => {
-  const [games, setGamePreviews] = useState([]);
-  const [previewCount, setPreviewCount] = useState(3);
-  const [depth, setDepth] = useState(20);
-  const [gameData, setGameData] = useState({ type: '', game: null, move: 0 });
-  const [fetching, setFetching] = useState(false);
-  const [analysisError, setAnalysisError] = useState('');
-  const [importError, setImportError] = useState('');
-  const [orientation, setOrientation] = useState('white');
-  const [targetPosition, setTargetPosition] = useState(new Chess().fen());
-
-  const handleGameSubmission = async (text) => {
-    setImportError('');
-    setAnalysisError('');
-    const source = text.trim();
-
-    if (!source) {
-      setImportError('Paste a PGN or FEN to start reviewing a game.');
-      return;
-    }
-
-    try {
-      const chess = new Chess();
-      const isFen = validateFen(source).ok;
-      if (isFen) {
-        chess.load(source);
-      } else {
-        chess.loadPgn(source);
-        if (!chess.history().length) {
-          throw new Error('That PGN does not contain any moves.');
-        }
-      }
-
-      await gameReset();
-      setGameData({ type: isFen ? 'fen' : 'pgn', game: chess, move: 0 });
-      setTargetPosition(chess.fen());
-      setFetching(false);
-      setPreviewCount(3);
-      setDepth(20);
-      setGamePreviews([]);
-    } catch (error) {
-      setImportError(error.message || 'Could not read that game. Check the PGN or FEN and try again.');
-    }
-  };
-
-  const handleGetPreviews = async () => {
-    if (previewCount <= 0 || fetching) {
-      setGamePreviews([]);
-      return;
-    }
-
-    setFetching(true);
-    setAnalysisError('');
-    try {
-      const data = await getPreviews({
-        fen: targetPosition,
-        previewCount: Number(previewCount),
-        depth: Number(depth),
-      });
-      setGamePreviews(data?.previews || []);
-    } catch (error) {
-      console.error('Could not analyze this position:', error);
-      setAnalysisError('The engine could not analyze this position. Please try again.');
-      setGamePreviews([]);
-    } finally {
-      setFetching(false);
-    }
-  };
-
-  const handleSetCurrentGame = (game, type) => {
-    setGameData({ type, game, move: 0 });
-    setTargetPosition(game.fen());
-    setGamePreviews([]);
-    setAnalysisError('');
-  };
+  const dispatch = useDispatch();
+  const { games, pending, error, finished } = useSelector((state) => state.lines);
+  const { depth, previewCount } = useSelector((state) => state.options);
 
   return (
     <div className="app-shell">
@@ -106,29 +35,20 @@ const App = () => {
 
         <div className="study-layout">
           <section className="review-column" aria-label="Game review">
-            <CurrentGame
-              orientation={orientation}
-              gameData={gameData}
-              setTargetPosition={setTargetPosition}
-              setCurrentGame={handleSetCurrentGame}
-              setOrientation={setOrientation}
-            />
-            <GameData gameData={gameData} />
+            <CurrentGame />
+            <GameData />
           </section>
 
           <aside className="study-sidebar" aria-label="Study tools">
-            <GameSubmission
-              handleGameSubmission={handleGameSubmission}
-              error={importError}
-            />
+            <GameSubmission />
             <AnalysisControls
-              fetching={fetching}
-              error={analysisError}
+              fetching={pending}
+              error={error}
               depth={depth}
-              setDepth={setDepth}
+              setDepth={(value) => dispatch(actions.option({ name: 'depth', value }))}
               previewCount={previewCount}
-              setPreviewCount={setPreviewCount}
-              handleGetPreviews={handleGetPreviews}
+              setPreviewCount={(value) => dispatch(actions.option({ name: 'previewCount', value }))}
+              handleGetPreviews={() => dispatch(analyze())}
             />
             <a className="archive-prompt" href="#archive">
               <span className="archive-prompt-icon" aria-hidden="true">↗</span>
@@ -150,20 +70,19 @@ const App = () => {
           {games.length > 0 ? (
             <PreviewGames
               games={games}
-              orientation={orientation}
-              setCurrentGame={handleSetCurrentGame}
             />
           ) : (
             <div className="empty-state">
               <span className="empty-state-icon" aria-hidden="true">♜</span>
-              <div><strong>Your next move is waiting.</strong><span>Choose a position, then run an analysis to see candidate lines here.</span></div>
+              <div>{finished ? <strong>This position has ended. There are no candidate lines.</strong> :
+                <><strong>Your next move is waiting.</strong><span>Choose a position, then run an analysis to see candidate lines here.</span></>}</div>
               <a href="#study-tools">Set up analysis <span aria-hidden="true">→</span></a>
             </div>
           )}
         </section>
 
         <section className="section-block archive-section" id="archive" aria-labelledby="archive-title">
-          <ChessData setCurrentGame={handleSetCurrentGame} />
+          <ChessData />
         </section>
       </main>
 

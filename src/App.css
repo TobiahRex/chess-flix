@@ -112,7 +112,6 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
 .chart-heading { display: flex; align-items: center; justify-content: space-between; color: var(--ink-soft); font-size: 10px; font-weight: 680; }
 .chart-heading small { color: #8b958d; font-size: 8px; font-weight: 500; }
 .eval-graph { position: relative; width: 100%; height: 112px; margin-top: 8px; }
-.eval-graph canvas { width: 100% !important; height: 100% !important; }
 .chart-empty-label { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; color: #9ca49c; font-size: 9px; text-align: center; pointer-events: none; }
 
 .move-panel { min-width: 0; display: flex; flex-direction: column; padding: 13px 0 0 15px; border-left: 1px solid var(--line); }

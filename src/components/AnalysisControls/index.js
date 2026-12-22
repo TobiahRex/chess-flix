@@ -18,7 +18,7 @@ export default function AnalysisControls({
       <p className="panel-description">Ask Stockfish to build candidate lines from the current board position.</p>
 
       <label className="range-label" htmlFor="analysis-depth">
-        <span>Analysis depth</span><strong>{depth} <small>ply</small></strong>
+        <span>Line length</span><strong>{depth} <small>ply</small></strong>
       </label>
       <input
         className="range-input"

@@ -1,22 +1,17 @@
-```mermaid
-sequenceDiagram
-    participant User
-    participant Ui
-    participant StockFishServer
+# Chess Flix
 
-    User->>Ui: Paste PGN
-    Ui->>Ui: Construct game instance using chess.js library
-    Ui->>Ui: Save game instance into local component state
-    Ui->>Ui: Load game onto chessboard using react-chessboard
-    Ui->>User: Allow user to interact with the board
-    User->>Ui: Set "Analyze" checkbox and slider value
+Import a PGN or FEN, replay a game, follow Stockfish’s evaluation, and compare candidate lines from the selected position. The archive opens standard games from the TobiahsRex Chess.com account.
 
-    alt Analyze checkbox is checked
-        Ui->>StockFishServer: Send request with { fen, previews, depth }
-        StockFishServer->>StockFishServer: Generate lines of calculation based on preview value and depth starting from the fen position
-        StockFishServer-->>Ui: Return analysis results
-    end
+## Run
 
-    Ui->>Ui: Render series of board instances according to preview value
+Start the sibling chess-flix-server on port 5001, install this repository’s dependencies with Yarn Classic, and run `yarn start`. Set `REACT_APP_API_URL` for another API. The site reads that value at build time.
 
-```
+## How a study runs
+
+Components render Redux state and dispatch user actions. The study domain owns move history, PGN/FEN, numbering, and score presentation. Redux reducers project the game, selected ply, candidate lines, and archive. Sagas coordinate analysis streams, cancellation, playback, archive requests and clipboard operations. The entry point injects HTTP and browser capabilities into the sagas. No component opens a stream or starts a timer.
+
+The API sends one game evaluation per ply and one event per completed candidate line. Seeking to a different position cancels its old variation subscription. PGN export includes the active game. FEN export follows the selected board.
+
+## Verification
+
+Run `CI=true yarn test --watchAll=false --runInBand` and `yarn build`. With Chrome installed and the API and UI running, `yarn test:browser` exercises the study controls and a live archive month. Set `STUDY_URL` to check a deployment or `TRACE_PATH` to save a Playwright trace.

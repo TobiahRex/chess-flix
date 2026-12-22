@@ -1,128 +1,70 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Chess } from 'chess.js';
-import { Chessboard } from 'react-chessboard';
-import { parseCentipawn } from '../../utils';
+import React from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { actions, useLine } from '../../application/state';
+import { formatScore, moveLabel, positionAt } from '../../domain/study';
+import StudyBoard from '../StudyBoard';
 import EvalGraph from '../EvalGraph';
 
-const PreviewGame = ({ gameData, gameIx, setCurrentGame, boardOrientation }) => {
-  const [currentIndex, setCurrentIndex] = useState(-1);
-  const [speed, setSpeed] = useState(2);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [orientation, setBoardOrientation] = useState(boardOrientation);
-  const [boardWidth, setBoardWidth] = useState(290);
-  const boardFrameRef = useRef(null);
-
-  const line = useMemo(() => {
-    const chess = new Chess(gameData.startingPosition);
-    gameData.moves.forEach((move) => chess.move(move));
-    return chess.history({ verbose: true });
-  }, [gameData]);
-
-  useEffect(() => {
-    setCurrentIndex(-1);
-    setIsPlaying(true);
-  }, [gameData]);
-
-  useEffect(() => {
-    setBoardOrientation(boardOrientation);
-  }, [boardOrientation]);
-
-  useEffect(() => {
-    const frame = boardFrameRef.current;
-    if (!frame || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver((entries) => {
-      const availableWidth = Math.floor(entries[0].contentRect.width);
-      if (availableWidth > 0) setBoardWidth(Math.min(320, availableWidth));
-    });
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!isPlaying || !line.length) return undefined;
-    const timer = window.setTimeout(() => {
-      setCurrentIndex((index) => index >= line.length - 1 ? 0 : index + 1);
-    }, speed * 1000);
-    return () => window.clearTimeout(timer);
-  }, [currentIndex, isPlaying, line.length, speed]);
-
-  const setPositionAt = (index) => {
-    setCurrentIndex(Math.max(-1, Math.min(index, line.length - 1)));
-    setIsPlaying(false);
-  };
-
-  const handleUsePosition = () => {
-    const chess = new Chess(gameData.startingPosition);
-    line.slice(0, currentIndex + 1).forEach((move) => chess.move(move.lan));
-    setCurrentGame(chess, 'fen');
-    document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  const boardPosition = line[currentIndex]?.after || gameData.startingPosition;
-  const evaluation = currentIndex >= 0 ? gameData.evaluations[currentIndex] : null;
+function PreviewGame({ gameData, gameIx }) {
+  const dispatch = useDispatch();
+  const mainSide = useSelector((state) => state.review.orientation);
+  const { study, clock: playback, flipped, scores } = gameData;
+  const { ply } = playback;
+  const orientation = flipped ? (mainSide === 'white' ? 'black' : 'white') : mainSide;
+  const line = study.history;
+  const boardPosition = positionAt(study, ply);
+  const score = scores[ply - 1];
+  const seek = (value) => dispatch(actions.seek({ id: gameIx, ply: value }));
 
   return (
     <article className="variation-card">
       <div className="variation-card-heading">
         <div><span className="section-kicker">CANDIDATE LINE</span><h3>Variation {String(gameIx + 1).padStart(2, '0')}</h3></div>
-        <span className={`variation-evaluation ${evaluation > 0 ? 'is-positive' : evaluation < 0 ? 'is-negative' : ''}`}>
-          {evaluation === null ? '—' : parseCentipawn(evaluation)}
+        <span className={`variation-evaluation ${score?.value > 0 ? 'is-positive' : score?.value < 0 ? 'is-negative' : ''}`}>
+          {formatScore(score)}
         </span>
       </div>
 
-      <div className="variation-board-frame" ref={boardFrameRef}>
-        <Chessboard
-          position={boardPosition}
-          boardWidth={boardWidth}
-          boardOrientation={orientation}
-          showBoardNotation={true}
-          arePiecesDraggable={false}
-          customLightSquareStyle={{ backgroundColor: '#e9ddc7' }}
-          customDarkSquareStyle={{ backgroundColor: '#9a7457' }}
-          customBoardStyle={{ borderRadius: '6px', overflow: 'hidden' }}
-        />
-      </div>
+      <StudyBoard compact id={`variation-${gameIx}`} position={boardPosition} boardOrientation={orientation} arePiecesDraggable={false} />
 
       <div className="variation-controls">
-        <button type="button" onClick={() => setPositionAt(currentIndex - 1)} disabled={currentIndex < 0} aria-label="Previous line move">‹</button>
-        <button className="variation-play" type="button" onClick={() => setIsPlaying((playing) => !playing)} aria-label={isPlaying ? 'Pause variation' : 'Play variation'}>
-          {isPlaying ? 'Ⅱ' : '▶'}
+        <button type="button" onClick={() => seek(ply - 1)} disabled={!ply} aria-label="Previous line move">‹</button>
+        <button className="variation-play" type="button" onClick={() => dispatch(actions.toggle(gameIx))} aria-label={playback.playing ? 'Pause variation' : 'Play variation'}>
+          {playback.playing ? 'Ⅱ' : '▶'}
         </button>
-        <button type="button" onClick={() => setPositionAt(currentIndex + 1)} disabled={currentIndex >= line.length - 1} aria-label="Next line move">›</button>
-        <button className="variation-flip" type="button" onClick={() => setBoardOrientation((side) => side === 'white' ? 'black' : 'white')} aria-label="Flip variation board">⇅</button>
-        <span>{currentIndex < 0 ? 'Start' : `${currentIndex + 1} / ${line.length}`}</span>
+        <button type="button" onClick={() => seek(ply + 1)} disabled={ply >= line.length} aria-label="Next line move">›</button>
+        <button className="variation-flip" type="button" onClick={() => dispatch(actions.flip(gameIx))} aria-label="Flip variation board">⇅</button>
+        <span>{!ply ? 'Start' : `${ply} / ${line.length}`}</span>
       </div>
 
       <div className="variation-moves" aria-label={`Moves in variation ${gameIx + 1}`}>
         {line.map((move, index) => (
-          <button type="button" key={`${move.lan}-${index}`} className={currentIndex === index ? 'is-current' : ''} onClick={() => setPositionAt(index)}>
-            {index % 2 === 0 && <small>{Math.floor(index / 2) + 1}.</small>}{move.san}
+          <button type="button" key={`${move.lan}-${index}`} className={ply === index + 1 ? 'is-current' : ''} onClick={() => seek(index + 1)}>
+            {moveLabel(move)}
           </button>
         ))}
       </div>
 
-      <div className="variation-chart"><EvalGraph history={line} evals={gameData.evaluations} /></div>
+      <div className="variation-chart"><EvalGraph history={line} scores={gameData.scores} /></div>
 
       <div className="variation-footer">
         <label htmlFor={`speed-${gameIx}`}>Speed</label>
-        <input id={`speed-${gameIx}`} type="range" min="0.5" max="6" step="0.5" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
-        <span>{speed}s</span>
-        <button type="button" className="quiet-button use-line-button" onClick={handleUsePosition}>Study this position <span aria-hidden="true">→</span></button>
+        <input id={`speed-${gameIx}`} type="range" min="0.5" max="6" step="0.5" value={playback.speed} onChange={(event) => dispatch(actions.speed({ id: gameIx, value: Number(event.target.value) }))} />
+        <span>{playback.speed}s</span>
+        <button type="button" className="quiet-button use-line-button" onClick={() => dispatch(useLine(gameIx))}>Study this position <span aria-hidden="true">→</span></button>
       </div>
     </article>
   );
 };
 
-export default function PreviewGames({ games, setCurrentGame, orientation }) {
+export default function PreviewGames({ games }) {
   return (
     <div className="variation-grid">
       {games.map((gameData, index) => (
         <PreviewGame
-          key={`${gameData.startingPosition}-${index}`}
+          key={index}
           gameData={gameData}
           gameIx={index}
-          setCurrentGame={setCurrentGame}
-          boardOrientation={orientation}
         />
       ))}
     </div>

@@ -1,19 +1,10 @@
-import React, { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { actions, importStudy } from '../../application/state';
 
-const SAMPLE_PGN = `[Event "Example game"]
-[White "Player One"]
-[Black "Player Two"]
-
-1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7`;
-
-const GameSubmission = ({ handleGameSubmission, error }) => {
-  const [text, setText] = useState(SAMPLE_PGN);
-
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    handleGameSubmission(text);
-  };
-
+export default function GameSubmission() {
+  const dispatch = useDispatch();
+  const text = useSelector((s) => s.review.draft);
+  const error = useSelector((s) => s.review.importError);
   return (
     <section className="panel import-panel" id="study-tools" aria-labelledby="import-title">
       <div className="panel-heading">
@@ -21,7 +12,7 @@ const GameSubmission = ({ handleGameSubmission, error }) => {
         <div><span className="section-kicker">BRING IN A GAME</span><h2 id="import-title">Start with a position</h2></div>
       </div>
       <p className="panel-description">Paste a PGN to review a full game, or a FEN to study one position.</p>
-      <form onSubmit={handleSubmit}>
+      <div role="group" aria-labelledby="import-title">
         <label className="sr-only" htmlFor="game-input">Game in PGN or FEN format</label>
         <textarea
           id="game-input"
@@ -30,16 +21,14 @@ const GameSubmission = ({ handleGameSubmission, error }) => {
           value={text}
           rows={6}
           spellCheck="false"
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => dispatch(actions.editDraft(event.target.value))}
         />
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="primary-button import-button" type="submit" disabled={!text.trim()}>
+        <button className="primary-button import-button" type="button" onClick={() => dispatch(importStudy(text))} disabled={!text.trim()}>
           Load into review <span aria-hidden="true">→</span>
         </button>
-      </form>
+      </div>
       <div className="input-hint"><span className="hint-dot" /> PGN and FEN positions are supported</div>
     </section>
   );
-};
-
-export default GameSubmission;
+}
