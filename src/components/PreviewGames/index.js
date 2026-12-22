@@ -5,7 +5,7 @@ import { formatScore, moveLabel, positionAt } from '../../domain/study';
 import StudyBoard from '../StudyBoard';
 import EvalGraph from '../EvalGraph';
 
-function PreviewGame({ gameData, gameIx }) {
+const PreviewGame = React.memo(function PreviewGame({ gameData, gameIx }) {
   const dispatch = useDispatch();
   const mainSide = useSelector((state) => state.review.orientation);
   const { study, clock: playback, flipped, scores } = gameData;
@@ -55,7 +55,7 @@ function PreviewGame({ gameData, gameIx }) {
       </div>
     </article>
   );
-};
+});
 
 export default function PreviewGames({ games }) {
   return (

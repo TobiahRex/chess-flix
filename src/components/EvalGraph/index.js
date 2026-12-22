@@ -1,6 +1,7 @@
+import { memo } from 'react';
 import { formatScore, moveLabel } from '../../domain/study';
 
-export default function EvalGraph({ scores = [], history }) {
+export default memo(function EvalGraph({ scores = [], history }) {
   if (!scores.length) return <div className="eval-graph"><span className="chart-empty-label">No move evaluations yet</span></div>;
   const maximum = Math.max(1, ...scores.filter((s) => s.type === 'cp').map((s) => Math.abs(s.value / 100)));
   const points = scores.map((score, index) => {
@@ -18,4 +19,4 @@ export default function EvalGraph({ scores = [], history }) {
       {points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="3" fill={p.value < 0 ? '#bf6756' : '#2c855e'}><title>{p.label}</title></circle>)}
     </svg>
   </div>;
-}
+});

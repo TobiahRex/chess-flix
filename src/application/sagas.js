@@ -5,13 +5,17 @@ import { actions as a, analyze, boot, copy, currentFen, currentNotation, evaluat
   isMainMove, loadGames, loadMonths, movePiece, newGame, reviewExample, reviewClock, studyArchive, studyCandidate, studyLine, visibleGames } from './state';
 
 function* playback(id) {
-  const changed = (action) => a.opened.match(action) || a.lineReceived.match(action) || a.linesStarted.match(action) ||
-    (id !== 'review' && isMainMove(action)) || (id === 'review' && a.promotion.match(action)) ||
+  const changed = (action) => a.opened.match(action) || a.movePlayed.match(action) ||
+    (id !== 'review' && (isMainMove(action) || a.linesStarted.match(action))) ||
+    (id === 'review' && (a.promotion.match(action) || a.compare.match(action))) ||
     (a.toggle.match(action) && action.payload === id) ||
     ((a.speed.match(action) || a.seek.match(action)) && action.payload.id === id);
   while (true) {
     const clock = yield select((s) => reviewClock(s, id));
-    if (!clock?.playing) { yield take(changed); continue; }
+    if (!clock?.playing) {
+      yield take((action) => changed(action) || (id !== 'review' && a.lineReceived.match(action)));
+      continue;
+    }
     const { elapsed } = yield race({ elapsed: delay(clock.speed * 1000), changed: take(changed) });
     if (elapsed) yield put(a.tick({ id }));
   }
@@ -50,13 +54,10 @@ export function createStudySaga(ports) {
 
   function* drop({ payload }) {
     const review = yield select((s) => s.review);
-    const game = branchAt(gameFromStudy(review.study), review.clock.ply);
-    if (!payload.promotion && game.moves({ square: payload.from, verbose: true }).some((m) => m.to === payload.to && m.promotion)) {
-      yield put(a.promotion(payload));
-      return;
-    }
-    try { game.move(payload); } catch { return; }
-    yield put(a.opened({ study: snapshot(game, 'pgn'), ply: review.clock.ply + 1 }));
+    const game = branchAt(review.study, review.clock.ply);
+    let move;
+    try { move = game.move(payload); } catch { return; }
+    yield put(a.movePlayed({ move, pgn: game.pgn(), headers: { ...game.header() } }));
   }
 
   function* stream(path, body, receive) {
@@ -74,14 +75,20 @@ export function createStudySaga(ports) {
 
   function* evaluations() {
     yield put(a.evalStarted());
-    const { start: fen, history } = yield select((s) => s.review.study);
+    const { study: { start: fen, history }, evaluation } = yield select((s) => s.review);
     try {
       const kind = history.length ? 'game' : 'position';
       const body = history.length ? { fen, moves: history.map((m) => m.lan) } : { fen };
+      if (evaluation.scores.length) body.afterPly = evaluation.scores.length;
+      let received = 0;
       yield* stream(`/eval/${kind}`, body, function* ({ type, data }) {
         if (type === 'start') yield put(a.startScore(data));
         if (type === 'position') yield put(a.startScore(data.score));
-        if (type === 'ply') yield put(a.plyReceived({ score: data.score, story: data.story }));
+        if (type === 'ply') {
+          received += 1;
+          const index = (data.ply ?? received) - 1;
+          yield put(a.plyReceived({ index, score: data.score, story: data.story }));
+        }
       });
       yield put(a.evalFinished());
     } catch (error) { yield put(a.evalFinished(error.message)); }
@@ -153,9 +160,9 @@ export function createStudySaga(ports) {
     yield all([
       takeEvery([importStudy.type, newGame.type, reviewExample.type, studyArchive.type, studyLine.type, studyCandidate.type], open),
       takeEvery(movePiece.type, drop),
-      takeLatest([boot.type, evaluate.type, a.opened.type], evaluations),
-      takeLatest((action) => analyze.match(action) || a.opened.match(action) || isMainMove(action), variations),
-      takeLatest((action) => copy.match(action) || a.format.match(action) || a.opened.match(action) || isMainMove(action), copyNotation),
+      takeLatest([boot.type, evaluate.type, a.opened.type, a.movePlayed.type], evaluations),
+      takeLatest((action) => analyze.match(action) || a.opened.match(action) || a.movePlayed.match(action) || isMainMove(action), variations),
+      takeLatest((action) => copy.match(action) || a.format.match(action) || a.opened.match(action) || a.movePlayed.match(action) || isMainMove(action), copyNotation),
       takeLatest([boot.type, loadMonths.type], months), takeLatest([loadGames.type, a.month.type], games),
       takeLatest([a.gamesReady.type, a.page.type, a.month.type], portraits),
       ...['review', 0, 1, 2, 3, 4, 5].map((id) => fork(playback, id)),

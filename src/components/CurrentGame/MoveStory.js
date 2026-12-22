@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { actions } from '../../application/state';
 import { formatScore, moveLabel, positionAt, variationStudy } from '../../domain/study';
@@ -8,14 +9,15 @@ export function MoveStory() {
   const dispatch = useDispatch();
   const { study, clock, evaluation, comparison } = useSelector((s) => s.review);
   const { ply } = clock;
-  if (!study.history.length) return null;
   const story = evaluation.stories[ply - 1];
-  const turn = turningPoint(study.history, evaluation);
+  const turn = useMemo(() => evaluation.pending || evaluation.error ? null : turningPoint(study.history, evaluation),
+    [study.history, evaluation]);
+  if (!study.history.length) return null;
   const before = ply === 1 ? evaluation.start : evaluation.scores[ply - 2];
   const score = evaluation.scores[ply - 1];
   return <section className="move-story" aria-label="Move explanation">
     <div className="story-heading"><h3>What changed</h3>
-      {turn && !evaluation.pending && !evaluation.error && <button className="quiet-button"
+      {turn && <button className="quiet-button"
         onClick={() => dispatch(actions.seek({ id: 'review', ply: turn.ply }))}>Turning point · {moveLabel(study.history[turn.ply - 1])}</button>}
     </div>
     {!ply ? <p>Step forward to read the first move.</p> : story ? <>

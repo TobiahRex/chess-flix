@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Chess } from 'chess.js';
 import EvalGraph from '../EvalGraph';
 import { MoveStory, EvidenceBoards } from './MoveStory';
 import StudyBoard from '../StudyBoard';
 import { actions, currentFen, evaluate, movePiece, newGame, reviewExample } from '../../application/state';
-import { formatScore, groupMoves, moveNumber } from '../../domain/study';
+import MoveList from './MoveList';
+import { formatScore, moveNumber } from '../../domain/study';
 
 export default function CurrentGame() {
   const dispatch = useDispatch();
@@ -21,12 +22,12 @@ export default function CurrentGame() {
   const playerName = (color) => [headers[color] || color, headers[`${color}Elo`]].filter(Boolean).join(' · ');
   const seek = (value) => dispatch(actions.seek({ id: 'review', ply: value }));
 
-  function drop(from, to) {
-    const legal = new Chess(fen).moves({ square: from, verbose: true }).filter((move) => move.to === to);
-    if (!legal.length) return false;
-    dispatch(movePiece({ from, to }));
-    return !legal[0].promotion;
-  }
+  const drop = useCallback((from, to) => {
+    const legal = new Chess(fen).moves({ square: from, verbose: true }).find((move) => move.to === to);
+    if (!legal) return false;
+    dispatch(legal.promotion ? actions.promotion({ from, to }) : movePiece({ from, to }));
+    return !legal.promotion;
+  }, [dispatch, fen]);
 
   return (
     <section className="current-game panel" aria-labelledby="review-title">
@@ -45,7 +46,8 @@ export default function CurrentGame() {
           <div className={`evaluation-banner ${score?.value > 0 ? 'is-positive' : score?.value < 0 ? 'is-negative' : ''}`}>
             <span className="evaluation-label"><span className="live-dot" /> POSITION EVALUATION</span>
             <strong aria-live="polite">{evaluations.pending && !score ? '…' : formatScore(score)}</strong>
-            <span className="evaluation-side">{evaluations.error ? 'Evaluation unavailable' : score?.type === 'mate' ? 'Checkmate · White perspective' : 'Pawns · White perspective'}</span>
+            <span className="evaluation-side">{evaluations.error ? 'Evaluation unavailable' :
+              score?.type === 'mate' ? (score.value === 0 ? 'Checkmate' : 'Forced mate') : 'Pawns · White perspective'}</span>
           </div>
 
           {evaluations.error && <div className="form-error" role="alert">{evaluations.error} <button className="quiet-button" onClick={() => dispatch(evaluate())}>Retry evaluation</button></div>}
@@ -113,19 +115,7 @@ export default function CurrentGame() {
             <span className="count-pill">{history.length} ply</span>
           </div>
           {history.length ? (
-            <div className="move-list">
-              {groupMoves(history).map((row) => (
-                <div className="move-row" key={row.number}>
-                  <span className="move-number">{row.number}.</span>
-                  {['w', 'b'].map((color) => {
-                    const index = row[color];
-                    if (index === undefined) return <span key={color} className="empty-move">·</span>;
-                    return <button key={color} type="button" className={ply === index + 1 ? 'is-current' : ''}
-                      aria-current={ply === index + 1 ? 'step' : undefined} onClick={() => seek(index + 1)}>{history[index].san}</button>;
-                  })}
-                </div>
-              ))}
-            </div>
+            <MoveList history={history} ply={ply} />
           ) : (
             <div className="moves-empty"><span aria-hidden="true">♟</span><strong>Every review starts somewhere.</strong><small>Load a PGN to step through the moves, or make a move on the board.</small><button className="quiet-button" onClick={() => dispatch(reviewExample())}>Try a narrated game</button></div>
           )}

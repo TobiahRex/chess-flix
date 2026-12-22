@@ -2,7 +2,11 @@
 
 Import a PGN or FEN, replay a game, follow Stockfish’s evaluation, and compare candidate lines from the selected position. The archive opens standard games from the TobiahsRex Chess.com account.
 
-## Run
+## Hosted app
+
+RexDev hosts the React static site and the Docker service that runs Go, the Python adapter and Stockfish. Production builds default to that service. The archive reads public games and portraits from Chess.com. [Open Chess Flix](https://chess-flix-ui.onrender.com/)
+
+## Local development
 
 Start the sibling chess-flix-server on port 5001, install this repository’s dependencies with Yarn Classic, and run `yarn start`. Set `REACT_APP_API_URL` for another API. The site reads that value at build time.
 

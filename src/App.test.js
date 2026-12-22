@@ -1,9 +1,10 @@
 import { Chess } from 'chess.js';
-import { branchAt, formatScore, groupMoves, moveLabel, parseStudy } from './domain/study';
+import reducer, { actions } from './application/state';
+import { branchAt, formatScore, groupMoves, moveLabel, parseStudy, snapshot } from './domain/study';
 
 test('branching keeps the played moves and original PGN headers', () => {
   const { game } = parseStudy('[White "Alice"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0');
-  const branch = branchAt(game, 2);
+  const branch = branchAt(snapshot(game, 'pgn'), 2);
   branch.move('Bc4');
   expect(branch.history()).toEqual(['e4', 'e5', 'Bc4']);
   expect(branch.header()).toMatchObject({ White: 'Alice', Result: '*' });
@@ -34,4 +35,23 @@ test('turning point follows the mover and ranks a newly allowed mate first', () 
   expect(turningPoint(history, { start: cp(0), scores: [cp(0), cp(200)] }).ply).toBe(2);
   expect(turningPoint(history, { start: cp(0), scores: [cp(0), cp(200), { type: 'mate', value: -1, winner: 'black' }] }).ply).toBe(3);
   expect(turningPoint(history, { start: cp(10), scores: [cp(0)] })).toBeNull();
+});
+
+test('playing a branch retains the evaluated prefix, board identity and playback preferences', () => {
+  const { game } = parseStudy('1. e4 e5 2. Nf3');
+  const study = snapshot(game, 'pgn');
+  let state = reducer(undefined, actions.opened({ study, ply: 2 }));
+  const revision = state.review.revision;
+  state = reducer(state, actions.speed({ id: 'review', value: 0.5 }));
+  state = reducer(state, actions.format('fen'));
+  for (const [index, value] of [24, 10, 32].entries()) {
+    state = reducer(state, actions.plyReceived({ index, score: { type: 'cp', value }, story: { title: String(index) } }));
+  }
+  const branch = branchAt(study, 2);
+  const move = branch.move('Bc4');
+  state = reducer(state, actions.movePlayed({ move, pgn: branch.pgn(), headers: branch.header() }));
+  expect(state.review.study.history.map((item) => item.san)).toEqual(['e4', 'e5', 'Bc4']);
+  expect(state.review.evaluation.scores.map((s) => s.value)).toEqual([24, 10]);
+  expect(state.review.evaluation.stories.map((s) => s.title)).toEqual(['0', '1']);
+  expect(state.review).toMatchObject({ revision, clock: { ply: 3, speed: 0.5, playing: false }, format: 'fen' });
 });

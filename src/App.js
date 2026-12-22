@@ -80,9 +80,11 @@ const App = () => {
           ) : (
             <div className="empty-state">
               <span className="empty-state-icon" aria-hidden="true">♜</span>
-              <div>{finished ? <strong>This position has ended. There are no candidate lines.</strong> :
-                <><strong>Your next move is waiting.</strong><span>Choose a position, then run an analysis to see candidate lines here.</span></>}</div>
-              <a href="#study-tools">Set up analysis <span aria-hidden="true">→</span></a>
+              <div role="status">{pending ? <strong>Calculating candidate lines…</strong> :
+                error ? <strong>Candidate analysis was interrupted.</strong> :
+                  finished ? <strong>This position has ended. There are no candidate lines.</strong> :
+                    <span>Choose a position, then run an analysis to see candidate lines here.</span>}</div>
+              {!pending && !finished && <a href="#analysis-title">{error ? 'Retry from analysis controls' : 'Set up analysis'} <span aria-hidden="true">→</span></a>}
             </div>
           )}
         </section>

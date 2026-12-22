@@ -50,6 +50,7 @@ async function check(page) {
   await load('bad input');
   await page.locator('.import-panel [role="alert"]').waitFor();
   await input.fill('   ');
+  assert.equal(await page.locator('.import-panel [role="alert"]').count(), 0);
   assert(await page.locator('.import-button').isDisabled());
   await load(sample);
   await current.filter({ hasText: moves[0].san }).waitFor();
@@ -76,6 +77,14 @@ async function check(page) {
 
   await setRange('#analysis-depth', 4);
   await setRange('#preview-size', 1);
+  await page.route('**/eval/previews', (route) => route.fulfill({
+    status: 503, contentType: 'application/x-ndjson',
+    body: JSON.stringify({ type: 'error', data: 'Analysis temporarily unavailable' }) + '\n',
+  }), { times: 1 });
+  await page.locator('.analyze-button').click();
+  await page.locator('.analysis-panel [role="alert"]').filter({ hasText: 'Analysis temporarily unavailable' }).waitFor();
+  await page.getByRole('link', { name: 'Retry from analysis controls' }).click();
+  assert.equal(new URL(page.url()).hash, '#analysis-title');
   const waitLines = page.waitForResponse((r) => r.url().endsWith('/eval/previews') && r.request().method() === 'POST');
   await page.locator('.analyze-button').click();
   const response = await waitLines;
@@ -114,12 +123,38 @@ async function check(page) {
   console.log('PASS two streamed engine lines, independent playback, exact position handoff');
 
   await page.locator('.review-card-header button').click();
+  const corner = await board.locator('[data-square="a1"]').elementHandle();
+  const rook = await board.locator('[data-square="a1"] [data-piece="wR"]').elementHandle();
   await drop('e2', 'e5');
   assert.equal(await exportValue('FEN'), new Chess().fen());
   await drop('e2', 'e4');
   await button('e4', review).waitFor();
+  const points = review.locator('svg[role="img"] circle');
+  await points.first().waitFor();
+  const firstScore = await points.first().textContent();
+  const gameRoute = '**/eval/game';
+  let hold;
+  const intercepted = new Promise((resolve) => { hold = resolve; });
+  await page.route(gameRoute, (route) => hold(route), { times: 1 });
   await drop('e7', 'e5');
-  await button('e5', review).waitFor();
+  const route = await intercepted;
+  try {
+    assert.equal(route.request().postDataJSON().afterPly, 1);
+    await board.locator('[data-square="e5"] [data-piece="bP"]').waitFor();
+    assert.equal(await points.first().textContent(), firstScore);
+    await button('Go to start').click();
+    await setRange('#speed-current-game', 0);
+    await button('Play game').click();
+    await board.locator('[data-square="e4"] [data-piece="wP"]').waitFor();
+    await board.locator('[data-square="e5"] [data-piece="bP"]').waitFor();
+    await button('Pause game').click();
+    assert(await corner.evaluate((el) => el.isConnected));
+    assert(await rook.evaluate((el) => el.isConnected));
+  } finally {
+    await route.continue();
+  }
+  await points.nth(1).waitFor();
+  console.log('PASS board and untouched piece stay mounted through moves and playback with analysis held');
   assert((await exportValue('PGN')).includes('1. e4 e5'));
   await load('7k/P7/8/8/8/8/8/7K w - - 0 44');
   await drop('a7', 'a8');

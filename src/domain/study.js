@@ -37,10 +37,9 @@ export function formatScore(score) {
 }
 
 // Keep the played prefix, original setup, and annotations when branching from a move.
-export function branchAt(game, ply) {
-  const branch = new Chess();
-  branch.loadPgn(game.pgn());
-  let remaining = branch.history().length - ply;
+export function branchAt(study, ply) {
+  const branch = gameFromStudy(study);
+  let remaining = study.history.length - ply;
   while (remaining-- > 0) branch.undo();
   branch.header('Result', '*');
   branch.removeHeader('Termination');

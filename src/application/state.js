@@ -23,7 +23,7 @@ const SAMPLE_PGN = `[Event "Example game"]
 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7`;
 
 const clock = (speed, playing = false) => ({ ply: 0, speed, playing });
-const emptyLines = () => ({ games: [], suggestions: [], pending: false, finished: false, error: '' });
+const emptyLines = { games: [], suggestions: [], pending: false, finished: false, error: '' };
 const emptyEvaluation = () => ({ scores: [], stories: [], start: null, pending: true, error: '' });
 export const reviewClock = (state, id) => id === 'review' ? state.review.clock : state.lines.games[id]?.clock;
 export const currentFen = (state) => positionAt(state.review.study, state.review.clock.ply);
@@ -39,7 +39,7 @@ function changePly(state, id, value, pause) {
   playback.ply = Math.max(0, Math.min(value, length));
   if (pause) playback.playing = false;
   if (id === 'review') {
-    state.lines = emptyLines();
+    state.lines = emptyLines;
     state.review.promotion = null;
     state.review.copyStatus = '';
     state.review.comparison = null;
@@ -51,17 +51,28 @@ const slice = createSlice({
   initialState: {
     review: { revision: 0, comparison: null, draft: SAMPLE_PGN, study: snapshot(new Chess(), 'fen'), clock: clock(1), format: 'fen', orientation: 'white', promotion: null,
       importError: '', copyStatus: '', evaluation: emptyEvaluation() },
-    lines: emptyLines(), options: { depth: 20, previewCount: 3 },
+    lines: emptyLines, options: { depth: 20, previewCount: 3 },
     archive: { months: [], month: '', games: [], page: 0, avatars: {}, loadingMonths: true, loadingGames: false, error: '' },
   },
   reducers: {
     opened(state, { payload: { study, ply, resetOptions } }) {
       Object.assign(state.review, { study, comparison: null, revision: state.review.revision + 1, clock: { ...clock(1), ply }, format: study.type, promotion: null,
         importError: '', copyStatus: '', evaluation: emptyEvaluation() });
-      state.lines = emptyLines();
+      state.lines = emptyLines;
       if (resetOptions) state.options = { depth: 20, previewCount: 3 };
     },
-    editDraft(state, { payload }) { state.review.draft = payload; },
+    movePlayed(state, { payload: { move, pgn, headers } }) {
+      const { study, clock: playback, evaluation } = state.review;
+      const prefix = playback.ply;
+      study.history.splice(prefix, study.history.length - prefix, move);
+      Object.assign(study, { pgn, headers, type: 'pgn' });
+      evaluation.scores.splice(prefix);
+      evaluation.stories.splice(prefix);
+      Object.assign(evaluation, { pending: true, error: '' });
+      state.review.importError = '';
+      changePly(state, 'review', prefix + 1, true);
+    },
+    editDraft(state, { payload }) { state.review.draft = payload; state.review.importError = ''; },
     importFailed(state, { payload }) { state.review.importError = payload; },
     promotion(state, { payload }) { state.review.promotion = payload; state.review.clock.playing = false; },
     option(state, { payload: { name, value } }) { state.options[name] = value; },
@@ -84,11 +95,11 @@ const slice = createSlice({
     },
     format(state, { payload }) { state.review.format = payload; state.review.copyStatus = ''; },
     copyStatus(state, { payload }) { state.review.copyStatus = payload; },
-    evalStarted(state) { state.review.evaluation = emptyEvaluation(); },
+    evalStarted(state) { Object.assign(state.review.evaluation, { pending: true, error: '' }); },
     startScore(state, { payload }) { state.review.evaluation.start = payload; },
     plyReceived(state, { payload }) {
-      state.review.evaluation.scores.push(payload.score);
-      state.review.evaluation.stories.push(payload.story || null);
+      state.review.evaluation.scores[payload.index] = payload.score;
+      state.review.evaluation.stories[payload.index] = payload.story || null;
     },
     compare(state, { payload }) {
       state.review.comparison = payload ? { mode: payload, step: 0 } : null;
@@ -97,7 +108,7 @@ const slice = createSlice({
     compareStep(state, { payload }) { if (state.review.comparison) state.review.comparison.step = payload; },
     candidates(state, { payload }) { state.lines.suggestions = payload; },
     evalFinished(state, { payload = '' }) { Object.assign(state.review.evaluation, { pending: false, error: payload }); },
-    linesStarted(state) { state.lines = { ...emptyLines(), pending: true }; },
+    linesStarted(state) { state.lines = { ...emptyLines, pending: true }; },
     lineReceived(state, { payload }) { state.lines.games.push({ ...payload, clock: clock(2, true), flipped: false }); },
     linesFinished(state, { payload = '' }) { Object.assign(state.lines, { pending: false, finished: !payload, error: payload }); },
     monthsStarted(state) { state.archive.loadingMonths = true; state.archive.error = ''; },

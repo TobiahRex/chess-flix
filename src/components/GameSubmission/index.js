@@ -21,14 +21,15 @@ export default function GameSubmission() {
           value={text}
           rows={6}
           spellCheck="false"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'import-error' : undefined}
           onChange={(event) => dispatch(actions.editDraft(event.target.value))}
         />
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <p id="import-error" className="form-error" role="alert">{error}</p>}
         <button className="primary-button import-button" type="button" onClick={() => dispatch(importStudy(text))} disabled={!text.trim()}>
           Load into review <span aria-hidden="true">→</span>
         </button>
       </div>
-      <div className="input-hint"><span className="hint-dot" /> PGN and FEN positions are supported</div>
     </section>
   );
 }
