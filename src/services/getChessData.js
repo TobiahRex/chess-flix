@@ -11,13 +11,19 @@ export async function getGames(archiveUrl) {
     if (data) {
       for (let game of data.games) {
         const isWhite = game.white.username.toLowerCase() === 'tobiahsrex';
-        const myWin = isWhite
-          ? game.white.result === 'win'
-          : game.black.result === 'win';
         const metaData = game.pgn.split('\n');
         const date = metaData.find(line => line.startsWith('[Date')).substring(7, 17);
         const startTime = metaData.find(line => line.startsWith('[StartTime')).substring(12, 20);
         const endTime = metaData.find(line => line.startsWith('[EndTime')).substring(10, 18);
+        const resultLine = metaData.find(line => line.startsWith('[Result'));
+        const pgnResult = resultLine?.match(/\[Result\s+"([^"]+)"\]/)?.[1];
+        const gameResult = pgnResult === '1/2-1/2'
+          ? 'draw'
+          : pgnResult === '1-0'
+            ? (isWhite ? 'win' : 'loss')
+            : pgnResult === '0-1'
+              ? (isWhite ? 'loss' : 'win')
+              : 'unfinished';
         const { start_time, end_time } = parseTime(startTime, endTime, date);
         const opponentProfile = await getProfile(isWhite ? game.black['@id'] : game.white['@id']);
         const template = {
@@ -42,7 +48,7 @@ export async function getGames(archiveUrl) {
           'end_time': end_time,
           'my_color': isWhite ? 'white' : 'black',
           'my_rating': isWhite ? game.white.rating : game.black.rating,
-          'result': myWin ? 'win' : !myWin ? 'loss' : 'draw',
+          'result': gameResult,
           'link': game.url,
           'pgn': game.pgn,
           'url': game.url,

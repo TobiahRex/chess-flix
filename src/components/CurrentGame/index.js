@@ -1,379 +1,288 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess } from 'chess.js';
-
 import EvalGraph from '../EvalGraph';
 import { getGameEvals, getPsxnEval, gameReset } from '../../services';
 
+const formatEvaluation = (value) => {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
+  const pawns = (Number(value) / 100).toFixed(2);
+  return Number(value) > 0 ? `+${pawns}` : pawns;
+};
 
-const CurrentGame = (props) => {
-  const {
-    gameData,
-    orientation,
-    setTargetPosition,
-    setCurrentGame,
-    setOrientation,
-  } = props;
+const CurrentGame = ({
+  gameData,
+  orientation,
+  setTargetPosition,
+  setCurrentGame,
+  setOrientation,
+}) => {
   const [currentMoveIndex, setCurrentMoveIndex] = useState(0);
   const [boardPosition, setBoardPosition] = useState(gameData.game?.fen() || 'start');
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [fetching, setFetching] = useState(false);
   const [evals, setEvals] = useState([]);
-  const [singleEval, setSingleEval] = useState(0);
+  const [singleEval, setSingleEval] = useState(null);
+  const [boardWidth, setBoardWidth] = useState(480);
+  const boardFrameRef = useRef(null);
   const timerId = useRef(null);
+  const history = useMemo(() => gameData.game?.history({ verbose: true }) || [], [gameData.game]);
+  const headers = gameData.game?.header() || {};
+  const currentEvaluation = singleEval ?? evals[currentMoveIndex] ?? evals[currentMoveIndex - 1] ?? null;
+  const isWhiteTurn = new Chess(boardPosition === 'start' ? undefined : boardPosition).turn() === 'w';
+  const topPlayer = orientation === 'white' ? 'Black' : 'White';
+  const bottomPlayer = orientation === 'white' ? 'White' : 'Black';
+  const bottomPlayerToMove = isWhiteTurn === (orientation === 'white');
+
+  const playerName = (color) => {
+    const name = headers[color];
+    const rating = headers[`${color}Elo`];
+    return name ? `${name}${rating ? ` · ${rating}` : ''}` : color;
+  };
+
+  const goToMove = useCallback((index) => {
+    if (index < 0) {
+      const startPosition = history[0]?.before || gameData.game?.fen() || new Chess().fen();
+      setCurrentMoveIndex(-1);
+      setBoardPosition(startPosition);
+      setTargetPosition(startPosition);
+      return;
+    }
+    const move = history[index];
+    if (!move) return;
+    setCurrentMoveIndex(index);
+    setBoardPosition(move.after);
+    setTargetPosition(move.after);
+  }, [gameData.game, history, setTargetPosition]);
 
   const handleNextMove = useCallback(() => {
-    if (currentMoveIndex < gameData.game?.history().length - 1) {
-      const move = gameData.game?.history({ verbose: true })[currentMoveIndex + 1];
-      const targetFen = move.after;
-      setCurrentMoveIndex((prevIndex) => prevIndex + 1);
-      setBoardPosition(targetFen);
-      setTargetPosition(targetFen);
-    } else {
-      const move = gameData.game?.history({ verbose: true })[0];
-      const targetFen = move?.after || 'start';
-      setCurrentMoveIndex(0);
-      setBoardPosition(targetFen);
-      setTargetPosition(targetFen);
-    }
-  }, [currentMoveIndex, gameData, setTargetPosition]);
+    if (!history.length) return;
+    const nextIndex = currentMoveIndex >= history.length - 1 ? 0 : currentMoveIndex + 1;
+    goToMove(nextIndex);
+  }, [currentMoveIndex, goToMove, history.length]);
 
   const handlePreviousMove = useCallback(() => {
-    if (currentMoveIndex > 0) {
-      const move = gameData.game?.history({ verbose: true })[currentMoveIndex - 1];
-      const targetFen = move.after;
-      setCurrentMoveIndex((prevIndex) => prevIndex - 1);
-      setBoardPosition(targetFen);
-      setTargetPosition(targetFen);
+    if (currentMoveIndex <= 0) {
+      goToMove(-1);
+      return;
     }
-  }, [currentMoveIndex, gameData, setTargetPosition]);
+    goToMove(currentMoveIndex - 1);
+  }, [currentMoveIndex, goToMove]);
 
-  const handleReset = useCallback(() => { // TODO - there's a bug here
-    const history = gameData.game?.history({ verbose: true });
-    const targetFen = Array.isArray(history) ? history[0]?.after || 'start' : 'start';
-    setBoardPosition(targetFen);
-    setCurrentMoveIndex(0);
-  }, [gameData]);
+  const handleReset = useCallback(() => goToMove(-1), [goToMove]);
 
-  const handlePlayPause = useCallback(() => {
-    setIsPlaying((prevIsPlaying) => !prevIsPlaying);
-  }, []);
-
-  const handlePositionChange = async (from, to) => {
-    let targetFen = '';
-    let nextMove = {};
+  const handlePositionChange = (from, to) => {
     try {
-      if (gameData.game) {
-        nextMove = gameData.game.move({
-          from,
-          to,
-        });
-        targetFen = gameData.game.fen();
-        setTargetPosition(targetFen);
-      } else {
-        const newGame = new Chess();
-        nextMove = newGame.move({
-          from,
-          to,
-        });
-        setCurrentGame(newGame, 'fen');
-        targetFen = newGame.fen();
-      }
-      setCurrentMoveIndex((prevIndex) => prevIndex + 1);
-      setBoardPosition(targetFen);
+      const nextGame = new Chess(boardPosition === 'start' ? undefined : boardPosition);
+      const move = nextGame.move({ from, to });
+      if (!move) return false;
+
+      const nextFen = nextGame.fen();
+      setBoardPosition(nextFen);
+      setTargetPosition(nextFen);
+      setCurrentGame(nextGame, 'fen');
+      setSingleEval(null);
       setFetching(true);
-      const res = await getPsxnEval({ fen: targetFen });
-      const { evaluation } = res;
-      setFetching(false);
-      setEvals((prevEvals) => prevEvals.slice(0).concat(evaluation));
-      setSingleEval(evaluation);
-      return nextMove;
-    } catch (e) {
-      alert(e.message);
-    }
-    finally {
-      setFetching(false);
-      return nextMove;
+
+      getPsxnEval({ fen: nextFen })
+        .then(({ evaluation }) => {
+          setSingleEval(evaluation);
+          setEvals((previous) => previous.concat(evaluation));
+        })
+        .finally(() => setFetching(false));
+      return true;
+    } catch (error) {
+      return false;
     }
   };
 
-  const handleNotationClick = useCallback(
-    (move) => {
-      setCurrentMoveIndex(move.index - 1);
-      const targetFen = move.after;
-      setBoardPosition(targetFen);
-      setTargetPosition(targetFen);
-    },
-    [setTargetPosition]
-  );
+  const handleNotationClick = (index) => goToMove(index);
 
-  const handleNewGame = useCallback(async () => {
+  const handleNewGame = async () => {
     await gameReset();
     setCurrentGame(new Chess(), 'fen');
-    setCurrentMoveIndex(0);
+    setCurrentMoveIndex(-1);
     setEvals([]);
-    setSingleEval(0);
-  }, [setCurrentGame]);
+    setSingleEval(null);
+    setIsPlaying(false);
+  };
 
   useEffect(() => {
-    const getManyEvals = async (moves) => {
+    const frame = boardFrameRef.current;
+    if (!frame || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const availableWidth = Math.floor(entries[0].contentRect.width);
+      if (availableWidth > 0) setBoardWidth(Math.min(560, availableWidth));
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const loadEvaluations = async (moves) => {
       setFetching(true);
-      const evals = await getGameEvals({
-        fen: moves[0]?.before || gameData.game?.fen() || 'start',
-        moves: moves.map((move) => move.lan),
-      })
-      setEvals(evals?.evaluations || []);
-      setFetching(false);
+      try {
+        const result = await getGameEvals({
+          fen: moves[0]?.before || gameData.game?.fen() || new Chess().fen(),
+          moves: moves.map((move) => move.lan),
+        });
+        setEvals(result?.evaluations || []);
+      } finally {
+        setFetching(false);
+      }
     };
-    const history = gameData.game?.history({ verbose: true });
-    if (gameData.game?.history().length && !fetching) {
-      getManyEvals(history);
-    }
-    const firstMove = Array.isArray(history) ? history[0] || {} : {};
-    const targetFen = firstMove?.after || gameData.game?.fen() || 'start';
-    setBoardPosition(targetFen);
-    setTargetPosition(targetFen);
-    setCurrentMoveIndex(0);
-    return () => {
-      clearInterval(timerId.current);
-    };
-  }, [gameData]);
+
+    setIsPlaying(false);
+    setSingleEval(null);
+    setEvals([]);
+    if (history.length) loadEvaluations(history);
+
+    const firstMove = history[0];
+    const firstPosition = firstMove?.after || gameData.game?.fen() || new Chess().fen();
+    setBoardPosition(firstPosition);
+    setTargetPosition(firstPosition);
+    setCurrentMoveIndex(firstMove ? 0 : -1);
+
+    return () => clearInterval(timerId.current);
+    // A new game object means a new review line, even when its final FEN is unchanged.
+  }, [gameData.game, history, setTargetPosition]);
 
   useEffect(() => {
-    if (isPlaying) {
+    if (isPlaying && history.length) {
       timerId.current = setInterval(handleNextMove, speed * 1000);
     } else {
       clearInterval(timerId.current);
     }
+    return () => clearInterval(timerId.current);
+  }, [handleNextMove, history.length, isPlaying, speed]);
 
-    return () => {
-      clearInterval(timerId.current);
-    };
-  }, [handleNextMove, isPlaying, speed]);
+  const moveNumber = currentMoveIndex < 0 ? 0 : Math.floor(currentMoveIndex / 2) + 1;
 
-  const renderMoveList = useCallback(() => {
-    if (!gameData.game) return '';
-
-    const gameMoves = gameData.game?.history({ verbose: true });
-    const moveList = [];
-
-    for (let index = 0; index < gameMoves.length; index += 2) {
-      const move1 = {
-        ...gameMoves[index],
-        index: index + 1,
-      };
-
-      const move2 = {
-        ...gameMoves[index + 1],
-        index: index + 2,
-      };
-
-      moveList.push([move1, move2]);
-    }
-
-    return (
-      <ol style={{ marginTop: '0px', overflow: 'scroll', maxHeight: '550px' }}>
-        {moveList.map((movePair, index) => (
-          <li key={index} style={{ textAlign: 'left' }}>
-            <button
-              onClick={() => handleNotationClick(movePair[0])}
-              style={{
-                border: 'none',
-                padding: 'none',
-                cursor: 'pointer',
-                fontSize: '16px',
-                background: 'none',
-                color: movePair[0].index - 1 === currentMoveIndex ? '#57EAFF' : '#BABABA',
-              }}
-            >
-              {`${movePair[0].san}, `}
-            </button>
-            {movePair[1] && (
-              <button
-                onClick={() => handleNotationClick(movePair[1])}
-                style={{
-                  border: 'none',
-                  padding: 'none',
-                  marginRight: '10px',
-                  cursor: 'pointer',
-                  fontSize: '16px',
-                  background: 'none',
-                  color: movePair[1].index - 1 === currentMoveIndex ? '#57EAFF' : '#BABABA',
-                }}
-              >
-                {movePair[1].san}
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-    );
-  }, [currentMoveIndex, gameData.game, handleNotationClick]);
-
-  const nextEval = singleEval || evals[currentMoveIndex] || evals[currentMoveIndex - 1];
   return (
-    <div id="current-game" style={{ display: 'flex', gap: '20px' }}>
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'flex-start',
-          alignItems: 'flex-start',
-          gap: '10px',
-        }}
-      >
-        <button
-          onClick={handleNewGame}
-          style={{ width: '150px', height: '40px', fontSize: '20px' }}
-        >
-          New Game
+    <section className="current-game panel" aria-labelledby="review-title">
+      <div className="review-card-header">
+        <div>
+          <div className="section-kicker">THE GAME, MOVE BY MOVE</div>
+          <h2 id="review-title">Game review</h2>
+        </div>
+        <button className="quiet-button" type="button" onClick={handleNewGame}>
+          <span aria-hidden="true">＋</span> New game
         </button>
-        <>
-          <strong>Current Evaluation</strong>
-          <strong
-            style={{
-              fontSize: '20px',
-              color: nextEval ? (nextEval > 0 ? 'lawngreen' : 'red') : 'black',
-            }}
-          >
-            {
-              fetching
-                ? '...'
-                : (nextEval ? nextEval / 100 + ' ' : 0)
-            }
-          </strong>
-        </>
-        {
-          gameData.game?.header()?.White
-          ? (
-            <div>
-              <strong>
-                {
-                  orientation === 'white'
-                    ? `${gameData.game?.header()?.Black}: ${gameData.game?.header()?.BlackElo}`
-                    : `${gameData.game?.header()?.White}: ${gameData.game?.header()?.WhiteElo}`
-                }
-              </strong>
-            </div>
-          )
-          : null
-        }
-        <Chessboard
-          position={boardPosition}
-          boardWidth={500}
-          showNotation={false}
-          boardOrientation={orientation}
-          onPieceDrop={(from, to) => {
-            const isLegal = handlePositionChange(from, to);
-            return isLegal;
-          }}
-        />
-        {
-          gameData.game?.header()?.White
-          ? (
-            <div>
-              <strong>
-                {
-                  orientation === 'white'
-                    ? `${gameData.game?.header()?.White}: ${gameData.game?.header()?.WhiteElo}`
-                    : `${gameData.game?.header()?.Black}: ${gameData.game?.header()?.BlackElo}`
-                }
-              </strong>
-            </div>
-          )
-          : null
-        }
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '5px',
-          }}
-        >
-          <button
-            onClick={handleReset}
-            disabled={!gameData.game?.history().length || !gameData.game}
-            style={{
-              cursor: 'pointer',
-              fontSize: '24px'
-            }}
-          >
-            ⏮️
-          </button>
-          <button
-            onClick={handlePreviousMove}
-            disabled={currentMoveIndex === 0 || !gameData.game}
-            style={{
-              cursor: 'pointer',
-              fontSize: '24px'
-            }}
-          >
-            ⏪
-          </button>
-          <button
-            onClick={handlePlayPause}
-            style={{ fontSize: '24px', cursor: 'pointer' }}
-          >
-            {isPlaying ? '⏸' : '▶️'}
-          </button>
-          <button
-            onClick={handleNextMove}
-            disabled={currentMoveIndex >= gameData.game?.history().length || !gameData.game}
-            style={{
-              cursor: 'pointer',
-              fontSize: '24px'
-            }}
-          >
-            ⏩
-          </button>
-          <button
-            onClick={() =>
-              setOrientation((prevOrientation) =>
-                prevOrientation === 'white' ? 'black' : 'white'
-              )
-            }
-            style={{ fontSize: '24px', cursor: 'pointer', marginLeft: '20px' }}
-          >
-            🔄
-          </button>
-        </div>
-        <EvalGraph
-          evals={evals}
-          history={gameData?.game?.history({ verbose: true }) || []}
-        />
-        <div style={{ display: 'flex', gap: '10px', maxWidth: '100px' }}>
-          Speed&nbsp;
-          <input
-            id="speed-current-game"
-            name="speed-current-game"
-            type="range"
-            value={speed}
-            min="0.5"
-            max="5"
-            step="0.5"
-            onChange={(e) => setSpeed(parseFloat(e.target.value))}
-          />
-          <label htmlFor="speed-current-game">{speed}s</label>
-        </div>
       </div>
-      <div>
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'flex-start',
-            alignItems: 'flex-start',
-            minWidth: '300px',
-          }}
-        >
-          <strong>Moves</strong>
-          <hr />
-          {renderMoveList()}
+
+      <div className="review-board-layout">
+        <div className="board-column">
+          <div className={`evaluation-banner ${currentEvaluation > 0 ? 'is-positive' : currentEvaluation < 0 ? 'is-negative' : ''}`}>
+            <span className="evaluation-label"><span className="live-dot" /> POSITION EVALUATION</span>
+            <strong aria-live="polite">{fetching ? '…' : formatEvaluation(currentEvaluation)}</strong>
+            <span className="evaluation-side">{currentEvaluation === null ? 'Waiting for analysis' : 'Pawns · White perspective'}</span>
+          </div>
+
+          <div className="board-player player-top">
+            <span className="player-piece" aria-hidden="true">♟</span>
+            <span>{playerName(topPlayer)}</span>
+            <small>{topPlayer}</small>
+          </div>
+
+          <div className="board-frame" ref={boardFrameRef}>
+            <Chessboard
+              position={boardPosition}
+              boardWidth={boardWidth}
+              showBoardNotation={true}
+              boardOrientation={orientation}
+              customLightSquareStyle={{ backgroundColor: '#e9ddc7' }}
+              customDarkSquareStyle={{ backgroundColor: '#9a7457' }}
+              customBoardStyle={{ borderRadius: '8px', overflow: 'hidden' }}
+              onPieceDrop={handlePositionChange}
+            />
+          </div>
+
+          <div className="board-player player-bottom">
+            <span className="player-piece" aria-hidden="true">♙</span>
+            <span>{playerName(bottomPlayer)}</span>
+            <small>{bottomPlayer}</small>
+            <span className={`turn-indicator ${bottomPlayerToMove ? 'is-active' : ''}`}>
+              {bottomPlayerToMove ? 'TO MOVE' : ''}
+            </span>
+          </div>
+
+          <div className="board-controls" aria-label="Game playback controls">
+            <button type="button" onClick={handleReset} disabled={!history.length || currentMoveIndex < 0} aria-label="Go to start" title="Go to start">|‹</button>
+            <button type="button" onClick={handlePreviousMove} disabled={!history.length || currentMoveIndex < 0} aria-label="Previous move" title="Previous move">‹</button>
+            <button className="play-button" type="button" onClick={() => setIsPlaying((playing) => !playing)} disabled={!history.length} aria-label={isPlaying ? 'Pause game' : 'Play game'} title={isPlaying ? 'Pause' : 'Play'}>
+              {isPlaying ? 'Ⅱ' : '▶'}
+            </button>
+            <button type="button" onClick={handleNextMove} disabled={!history.length} aria-label="Next move" title="Next move">›</button>
+            <button className="flip-button" type="button" onClick={() => setOrientation((side) => side === 'white' ? 'black' : 'white')} aria-label="Flip board" title="Flip board">⇅ <span>Flip board</span></button>
+            <span className="move-position">{history.length ? `${String(moveNumber).padStart(2, '0')} / ${Math.ceil(history.length / 2)}` : '— / —'}</span>
+          </div>
+
+          <div className="playback-speed">
+            <label htmlFor="speed-current-game">Playback speed</label>
+            <input
+              id="speed-current-game"
+              type="range"
+              min="0.5"
+              max="5"
+              step="0.5"
+              value={speed}
+              onChange={(event) => setSpeed(Number(event.target.value))}
+            />
+            <span>{speed}s / move</span>
+          </div>
+
+          <div className="evaluation-chart-card">
+            <div className="chart-heading"><span>Evaluation over time</span><small>White advantage ↑</small></div>
+            <EvalGraph evals={evals} history={history} />
+          </div>
         </div>
+
+        <aside className="move-panel" aria-label="Move list">
+          <div className="move-panel-heading">
+            <div><span className="section-kicker">FOLLOW THE STORY</span><h3>Moves</h3></div>
+            <span className="count-pill">{history.length} ply</span>
+          </div>
+          {history.length ? (
+            <div className="move-list">
+              {Array.from({ length: Math.ceil(history.length / 2) }, (_, rowIndex) => {
+                const whiteIndex = rowIndex * 2;
+                const blackIndex = whiteIndex + 1;
+                return (
+                  <div className="move-row" key={rowIndex}>
+                    <span className="move-number">{rowIndex + 1}.</span>
+                    <button
+                      type="button"
+                      className={currentMoveIndex === whiteIndex ? 'is-current' : ''}
+                      aria-current={currentMoveIndex === whiteIndex ? 'step' : undefined}
+                      onClick={() => handleNotationClick(whiteIndex)}
+                    >
+                      {history[whiteIndex].san}
+                    </button>
+                    {history[blackIndex] ? (
+                      <button
+                        type="button"
+                        className={currentMoveIndex === blackIndex ? 'is-current' : ''}
+                        aria-current={currentMoveIndex === blackIndex ? 'step' : undefined}
+                        onClick={() => handleNotationClick(blackIndex)}
+                      >
+                        {history[blackIndex].san}
+                      </button>
+                    ) : <span className="empty-move">·</span>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="moves-empty"><span aria-hidden="true">♟</span><strong>Every review starts somewhere.</strong><small>Load a PGN to step through the moves, or make a move on the board.</small></div>
+          )}
+          <div className="turn-note">
+            <span className={`turn-dot ${isWhiteTurn ? 'white-turn' : 'black-turn'}`} />
+            {isWhiteTurn ? 'White' : 'Black'} to move
+          </div>
+        </aside>
       </div>
-    </div>
+    </section>
   );
 };
 
