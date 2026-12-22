@@ -15,3 +15,5 @@ The API sends one game evaluation per ply and one event per completed candidate 
 ## Verification
 
 Run `CI=true yarn test --watchAll=false --runInBand` and `yarn build`. With Chrome installed and the API and UI running, `yarn test:browser` exercises the study controls and a live archive month. Set `STUDY_URL` to check a deployment or `TRACE_PATH` to save a Playwright trace.
+
+Move review includes a plain-language observation and a turning-point shortcut when Stockfish detects a newly allowed or missed mate or a loss of at least one pawn of evaluation. Compare moves replays the game and engine choice from the position before the move. Compare replies starts both boards after it. Candidate moves appear as soon as Stockfish ranks them, and can be opened while the continuations are still being calculated.

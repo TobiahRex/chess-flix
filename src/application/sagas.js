@@ -2,7 +2,7 @@ import { all, call, delay, fork, put, race, select, take, takeEvery, takeLatest 
 import { Chess } from 'chess.js';
 import { branchAt, gameFromStudy, parseStudy, snapshot, variationStudy } from '../domain/study';
 import { actions as a, analyze, boot, copy, currentFen, currentNotation, evaluate, importStudy,
-  isMainMove, loadGames, loadMonths, movePiece, newGame, reviewClock, studyArchive, studyLine, visibleGames } from './state';
+  isMainMove, loadGames, loadMonths, movePiece, newGame, reviewExample, reviewClock, studyArchive, studyCandidate, studyLine, visibleGames } from './state';
 
 function* playback(id) {
   const changed = (action) => a.opened.match(action) || a.lineReceived.match(action) || a.linesStarted.match(action) ||
@@ -22,7 +22,16 @@ export function createStudySaga(ports) {
     try {
       let game, type, ply;
       if (newGame.match(action)) { game = new Chess(); type = 'fen'; ply = 0; }
-      else if (studyLine.match(action)) {
+      else if (reviewExample.match(action)) {
+        const example = '[Event "A two-move checkmate"]\n\n1. f3 e5 2. g4 Qh4# 0-1';
+        ({ game, type } = parseStudy(example));
+        ply = 3;
+        yield put(a.editDraft(example));
+      } else if (studyCandidate.match(action)) {
+        const candidate = yield select((s) => s.lines.suggestions[action.payload]);
+        if (!candidate) return;
+        game = gameFromStudy(candidate); type = 'fen'; ply = 1;
+      } else if (studyLine.match(action)) {
         const line = yield select((s) => s.lines.games[action.payload]);
         ply = line.clock.ply;
         game = new Chess(line.study.start);
@@ -33,7 +42,7 @@ export function createStudySaga(ports) {
         ply = game.history().length ? 1 : 0;
       }
       yield put(a.opened({ study: snapshot(game, type), ply, resetOptions: importStudy.match(action) }));
-      if (studyArchive.match(action) || studyLine.match(action)) yield call(ports.scrollToReview);
+      if (studyArchive.match(action) || studyLine.match(action) || studyCandidate.match(action)) yield call(ports.scrollToReview);
     } catch (error) {
       yield put(studyArchive.match(action) ? a.archiveError(error.message) : a.importFailed(error.message));
     }
@@ -72,7 +81,7 @@ export function createStudySaga(ports) {
       yield* stream(`/eval/${kind}`, body, function* ({ type, data }) {
         if (type === 'start') yield put(a.startScore(data));
         if (type === 'position') yield put(a.startScore(data.score));
-        if (type === 'ply') yield put(a.plyScore(data.score));
+        if (type === 'ply') yield put(a.plyReceived({ score: data.score, story: data.story }));
       });
       yield put(a.evalFinished());
     } catch (error) { yield put(a.evalFinished(error.message)); }
@@ -84,7 +93,10 @@ export function createStudySaga(ports) {
     const fen = yield select(currentFen);
     const options = yield select((s) => s.options);
     try {
-      yield* stream('/eval/previews', { fen, ...options }, function* ({ type, data }) {
+      yield* stream('/eval/previews', { fen, ...options, progressive: true }, function* ({ type, data }) {
+        if (type === 'candidates') {
+          yield put(a.candidates(data.moves.map((move) => variationStudy({ startingPosition: data.startingPosition, moves: [move] }))));
+        }
         if (type === 'line') yield put(a.lineReceived({ study: variationStudy(data), scores: data.scores }));
       });
       yield put(a.linesFinished());
@@ -139,7 +151,7 @@ export function createStudySaga(ports) {
 
   return function* root() {
     yield all([
-      takeEvery([importStudy.type, newGame.type, studyArchive.type, studyLine.type], open),
+      takeEvery([importStudy.type, newGame.type, reviewExample.type, studyArchive.type, studyLine.type, studyCandidate.type], open),
       takeEvery(movePiece.type, drop),
       takeLatest([boot.type, evaluate.type, a.opened.type], evaluations),
       takeLatest((action) => analyze.match(action) || a.opened.match(action) || isMainMove(action), variations),

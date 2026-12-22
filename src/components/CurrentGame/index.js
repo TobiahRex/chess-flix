@@ -2,8 +2,9 @@ import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Chess } from 'chess.js';
 import EvalGraph from '../EvalGraph';
+import { MoveStory, EvidenceBoards } from './MoveStory';
 import StudyBoard from '../StudyBoard';
-import { actions, currentFen, evaluate, movePiece, newGame } from '../../application/state';
+import { actions, currentFen, evaluate, movePiece, newGame, reviewExample } from '../../application/state';
 import { formatScore, groupMoves, moveNumber } from '../../domain/study';
 
 export default function CurrentGame() {
@@ -106,6 +107,7 @@ export default function CurrentGame() {
         </div>
 
         <aside className="move-panel" aria-label="Move list">
+          <MoveStory />
           <div className="move-panel-heading">
             <div><span className="section-kicker">FOLLOW THE STORY</span><h3>Moves</h3></div>
             <span className="count-pill">{history.length} ply</span>
@@ -125,7 +127,7 @@ export default function CurrentGame() {
               ))}
             </div>
           ) : (
-            <div className="moves-empty"><span aria-hidden="true">♟</span><strong>Every review starts somewhere.</strong><small>Load a PGN to step through the moves, or make a move on the board.</small></div>
+            <div className="moves-empty"><span aria-hidden="true">♟</span><strong>Every review starts somewhere.</strong><small>Load a PGN to step through the moves, or make a move on the board.</small><button className="quiet-button" onClick={() => dispatch(reviewExample())}>Try a narrated game</button></div>
           )}
           <div className="turn-note">
             <span className={`turn-dot ${isWhiteTurn ? 'white-turn' : 'black-turn'}`} />
@@ -133,6 +135,7 @@ export default function CurrentGame() {
           </div>
         </aside>
       </div>
+      <EvidenceBoards />
     </section>
   );
 }

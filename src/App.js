@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { actions, analyze } from './application/state';
+import { actions, analyze, studyCandidate } from './application/state';
 import GameSubmission from './components/GameSubmission';
 import GameData from './components/GameData';
 import CurrentGame from './components/CurrentGame';
@@ -11,7 +11,7 @@ import './App.css';
 
 const App = () => {
   const dispatch = useDispatch();
-  const { games, pending, error, finished } = useSelector((state) => state.lines);
+  const { games, suggestions, pending, error, finished } = useSelector((state) => state.lines);
   const { depth, previewCount } = useSelector((state) => state.options);
 
   return (
@@ -30,7 +30,7 @@ const App = () => {
         <section className="page-intro" aria-labelledby="page-title">
           <div className="eyebrow"><span className="eyebrow-dot" /> YOUR CHESS, UNDER THE MICROSCOPE</div>
           <h1 id="page-title">Find the moment<br className="desktop-break" /> that changed the game.</h1>
-          <p>Replay every move, spot the turning points, and explore what could have happened next.</p>
+          <p>Read what each move changed, replay the turning point, and compare it with Stockfish’s line.</p>
         </section>
 
         <div className="study-layout">
@@ -50,6 +50,12 @@ const App = () => {
               setPreviewCount={(value) => dispatch(actions.option({ name: 'previewCount', value }))}
               handleGetPreviews={() => dispatch(analyze())}
             />
+            {suggestions.length > 0 && <div className="panel candidate-picks" aria-label="Candidate moves">
+              <strong>Candidate moves</strong>
+              <div>{suggestions.map((candidate, rank) => <button key={candidate.history[0].lan} className="quiet-button"
+                onClick={() => dispatch(studyCandidate(rank))}>Study {candidate.history[0].san}</button>)}</div>
+              {pending && <small>Calculating continuations…</small>}
+            </div>}
             <a className="archive-prompt" href="#archive">
               <span className="archive-prompt-icon" aria-hidden="true">↗</span>
               <span><strong>Looking for a game?</strong><small>Browse your Chess.com archive</small></span>

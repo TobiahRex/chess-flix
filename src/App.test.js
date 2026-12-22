@@ -26,3 +26,12 @@ test('mate distances and an unavailable score have their own display', () => {
   expect(formatScore({ type: 'mate', value: 0, winner: 'white' })).toBe('White wins');
   expect(formatScore(null)).toBe('—');
 });
+
+test('turning point follows the mover and ranks a newly allowed mate first', () => {
+  const { turningPoint } = require('./domain/turningPoint');
+  const cp = (value) => ({ type: 'cp', value });
+  const history = [{ color: 'w' }, { color: 'b' }, { color: 'w' }];
+  expect(turningPoint(history, { start: cp(0), scores: [cp(0), cp(200)] }).ply).toBe(2);
+  expect(turningPoint(history, { start: cp(0), scores: [cp(0), cp(200), { type: 'mate', value: -1, winner: 'black' }] }).ply).toBe(3);
+  expect(turningPoint(history, { start: cp(10), scores: [cp(0)] })).toBeNull();
+});

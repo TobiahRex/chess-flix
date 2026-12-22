@@ -35,6 +35,18 @@ async function check(page) {
     await from.dragTo(board.locator(`[data-square="${target}"]`));
   };
 
+  await button('Try a narrated game').click();
+  const note = page.getByRole('region', { name: 'Move explanation' });
+  await note.getByText(/checkmate in one move with the queen/).waitFor();
+  await button('Compare replies', note).click();
+  const evidence = page.getByRole('region', { name: 'Continuation comparison' });
+  await button('Next step', evidence).click();
+  await evidence.locator('[data-square="h4"] [data-piece="bQ"]').nth(1).waitFor();
+  await button('Close comparison', evidence).click();
+  await button('Go to start').click();
+  await note.getByRole('button', { name: /Turning point/ }).click();
+  assert.equal(await current.innerText(), 'g4');
+  console.log('PASS narrated turning point and synchronized engine evidence');
   await load('bad input');
   await page.locator('.import-panel [role="alert"]').waitFor();
   await input.fill('   ');
@@ -69,6 +81,17 @@ async function check(page) {
   const response = await waitLines;
   assert.equal(response.request().postDataJSON().fen, moves[2].after);
   assert.match(response.headers()['content-type'], /ndjson/);
+  const firstPick = page.locator('.candidate-picks').getByRole('button').first();
+  const firstMove = (await firstPick.innerText()).replace(/^Study /, '');
+  const picked = new Chess(moves[2].after);
+  picked.move(firstMove);
+  await firstPick.click();
+  assert.equal(await exportValue('FEN'), picked.fen());
+  await load(sample);
+  await button('Nf3', review).click();
+  await setRange('#analysis-depth', 4);
+  await setRange('#preview-size', 1);
+  await page.locator('.analyze-button').click();
   await cards.nth(1).waitFor();
   assert.equal(await cards.count(), 2);
   for (const card of await cards.all()) assert.equal(await card.locator('.variation-moves button').count(), 5);

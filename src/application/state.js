@@ -4,8 +4,10 @@ import { positionAt, snapshot } from '../domain/study';
 
 export const boot = createAction('app/started');
 export const importStudy = createAction('review/import');
+export const reviewExample = createAction('review/example');
 export const newGame = createAction('review/new');
 export const movePiece = createAction('review/move');
+export const studyCandidate = createAction('variations/studyCandidate');
 export const studyLine = createAction('variations/study');
 export const studyArchive = createAction('archive/study');
 export const evaluate = createAction('evaluation/retry');
@@ -21,8 +23,8 @@ const SAMPLE_PGN = `[Event "Example game"]
 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7`;
 
 const clock = (speed, playing = false) => ({ ply: 0, speed, playing });
-const emptyLines = () => ({ games: [], pending: false, finished: false, error: '' });
-const emptyEvaluation = () => ({ scores: [], start: null, pending: true, error: '' });
+const emptyLines = () => ({ games: [], suggestions: [], pending: false, finished: false, error: '' });
+const emptyEvaluation = () => ({ scores: [], stories: [], start: null, pending: true, error: '' });
 export const reviewClock = (state, id) => id === 'review' ? state.review.clock : state.lines.games[id]?.clock;
 export const currentFen = (state) => positionAt(state.review.study, state.review.clock.ply);
 export const currentNotation = (state) => state.review.format === 'fen' ? currentFen(state) : state.review.study.pgn;
@@ -40,20 +42,21 @@ function changePly(state, id, value, pause) {
     state.lines = emptyLines();
     state.review.promotion = null;
     state.review.copyStatus = '';
+    state.review.comparison = null;
   }
 }
 
 const slice = createSlice({
   name: 'study',
   initialState: {
-    review: { revision: 0, draft: SAMPLE_PGN, study: snapshot(new Chess(), 'fen'), clock: clock(1), format: 'fen', orientation: 'white', promotion: null,
+    review: { revision: 0, comparison: null, draft: SAMPLE_PGN, study: snapshot(new Chess(), 'fen'), clock: clock(1), format: 'fen', orientation: 'white', promotion: null,
       importError: '', copyStatus: '', evaluation: emptyEvaluation() },
     lines: emptyLines(), options: { depth: 20, previewCount: 3 },
     archive: { months: [], month: '', games: [], page: 0, avatars: {}, loadingMonths: true, loadingGames: false, error: '' },
   },
   reducers: {
     opened(state, { payload: { study, ply, resetOptions } }) {
-      Object.assign(state.review, { study, revision: state.review.revision + 1, clock: { ...clock(1), ply }, format: study.type, promotion: null,
+      Object.assign(state.review, { study, comparison: null, revision: state.review.revision + 1, clock: { ...clock(1), ply }, format: study.type, promotion: null,
         importError: '', copyStatus: '', evaluation: emptyEvaluation() });
       state.lines = emptyLines();
       if (resetOptions) state.options = { depth: 20, previewCount: 3 };
@@ -83,7 +86,16 @@ const slice = createSlice({
     copyStatus(state, { payload }) { state.review.copyStatus = payload; },
     evalStarted(state) { state.review.evaluation = emptyEvaluation(); },
     startScore(state, { payload }) { state.review.evaluation.start = payload; },
-    plyScore(state, { payload }) { state.review.evaluation.scores.push(payload); },
+    plyReceived(state, { payload }) {
+      state.review.evaluation.scores.push(payload.score);
+      state.review.evaluation.stories.push(payload.story || null);
+    },
+    compare(state, { payload }) {
+      state.review.comparison = payload ? { mode: payload, step: 0 } : null;
+      state.review.clock.playing = false;
+    },
+    compareStep(state, { payload }) { if (state.review.comparison) state.review.comparison.step = payload; },
+    candidates(state, { payload }) { state.lines.suggestions = payload; },
     evalFinished(state, { payload = '' }) { Object.assign(state.review.evaluation, { pending: false, error: payload }); },
     linesStarted(state) { state.lines = { ...emptyLines(), pending: true }; },
     lineReceived(state, { payload }) { state.lines.games.push({ ...payload, clock: clock(2, true), flipped: false }); },
