@@ -17,14 +17,7 @@ export default function ChessData() {
 
   return (
     <div className="archive-content">
-      <div className="archive-intro">
-        <div>
-          <div className="section-kicker">PICK UP WHERE YOU LEFT OFF</div>
-          <h2 id="archive-title">Your Chess.com archive</h2>
-          <p>Open one of your games and find the turn that mattered.</p>
-        </div>
-        <span className="archive-badge"><span className="live-dot" /> TOBIAHSREX</span>
-      </div>
+      <div className="archive-intro"><h2>TobiahsRex</h2><span>Chess.com</span></div>
 
       <div className="archive-controls">
         <label htmlFor="year-select">Choose an archive month</label>

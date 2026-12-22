@@ -1,22 +1,55 @@
-import { memo } from 'react';
 import { formatScore, moveLabel } from '../../domain/study';
 
-export default memo(function EvalGraph({ scores = [], history }) {
-  if (!scores.length) return <div className="eval-graph"><span className="chart-empty-label">No move evaluations yet</span></div>;
-  const maximum = Math.max(1, ...scores.filter((s) => s.type === 'cp').map((s) => Math.abs(s.value / 100)));
+export default function EvalGraph({ scores, history, ply, onSeek }) {
+  if (!scores.length) return <div className="graph-empty">Move evaluations appear here.</div>;
+  const maximum = Math.max(100, ...scores.filter((s) => s.type === 'cp').map((s) => Math.abs(s.value)));
+  const count = history.length;
   const points = scores.map((score, index) => {
-    const value = score.type === 'cp' ? score.value / 100 : (score.winner === 'white' ? maximum : -maximum);
-    return { x: 32 + 263 * index / Math.max(1, history.length - 1), y: 48 - value / maximum * 38,
-      label: `${moveLabel(history[index])} · ${formatScore(score)}`, value };
+    const fraction = score.type === 'cp' ? score.value / maximum : score.winner === 'white' ? 1 : -1;
+    return {
+      x: ((index + 0.5) / count) * 300,
+      y: 28 - fraction * 23,
+      label: moveLabel(history[index]) + ' · ' + formatScore(score),
+    };
   });
-  return <div className="eval-graph">
-    <svg viewBox="0 0 300 96" width="100%" height="100%" preserveAspectRatio="none" role="img" aria-label="Evaluation graph across the moves of the game">
-      {[10, 48, 86].map((y, i) => <g key={y}>
-        <line x1="29" x2="298" y1={y} y2={y} stroke="#dce3d9" />
-        <text x="2" y={y + 3} fontSize="9" fill="#768378">{[maximum, 0, -maximum][i].toFixed(1)}</text>
-      </g>)}
-      <polyline fill="none" stroke="#2c855e" strokeWidth="2" points={points.map((p) => `${p.x},${p.y}`).join(' ')} />
-      {points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="3" fill={p.value < 0 ? '#bf6756' : '#2c855e'}><title>{p.label}</title></circle>)}
-    </svg>
-  </div>;
-});
+  const path = points.map(({ x, y }) => x + ',' + y).join(' ');
+  return (
+    <div className="eval-graph">
+      <svg
+        viewBox="0 0 300 56"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Evaluation across the game"
+      >
+        <polygon
+          points={points[0].x + ',56 ' + path + ' ' + points[points.length - 1].x + ',56'}
+          fill="#e4ebdf"
+        />
+        <path d="M0 28H300" stroke="#b7c1b4" strokeDasharray="3 4" />
+        <polyline fill="none" stroke="#638168" strokeWidth="2" points={path} />
+        {points.map(({ x, y, label }, i) => (
+          <circle
+            key={i}
+            cx={x}
+            cy={y}
+            r={ply === i + 1 ? 4.3 : 2.5}
+            fill={ply === i + 1 ? '#a0692b' : '#59765f'}
+          >
+            <title>{label}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="graph-targets" style={{ gridTemplateColumns: 'repeat(' + count + ', 1fr)' }}>
+        {points.map(({ label }, i) => (
+          <button
+            key={i}
+            aria-label={'Review ' + label}
+            title={label}
+            tabIndex={-1}
+            onClick={() => onSeek(i + 1)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

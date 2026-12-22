@@ -1,6 +1,6 @@
 # Chess Flix
 
-Import a PGN or FEN, replay a game, follow Stockfish’s evaluation, and compare candidate lines from the selected position. The archive opens standard games from the TobiahsRex Chess.com account.
+The study opens at the critical move of Fool’s mate. Play out the queen’s reply or try a different pawn move on the same board. The Game menu lets you start a game, import PGN or FEN, export notation, or open a game from the TobiahsRex Chess.com archive.
 
 ## Hosted app
 
@@ -20,4 +20,4 @@ The API sends one game evaluation per ply and one event per completed candidate 
 
 Run `CI=true yarn test --watchAll=false --runInBand` and `yarn build`. With Chrome installed and the API and UI running, `yarn test:browser` exercises the study controls and a live archive month. Set `STUDY_URL` to check a deployment or `TRACE_PATH` to save a Playwright trace.
 
-Move review includes a plain-language observation and a turning-point shortcut when Stockfish detects a newly allowed or missed mate or a loss of at least one pawn of evaluation. Compare moves replays the game and engine choice from the position before the move. Compare replies starts both boards after it. Candidate moves appear as soon as Stockfish ranks them, and can be opened while the continuations are still being calculated.
+Game review pairs the selected move with a plain-language explanation and a turning-point shortcut when Stockfish detects a newly allowed or missed mate or a loss of at least one pawn of evaluation. Open a reply, a preferred move, or a ranked candidate to explore it on the study board. Return restores the original game and selected move. Candidate moves appear as soon as Stockfish ranks them and can be opened while continuations are being calculated.

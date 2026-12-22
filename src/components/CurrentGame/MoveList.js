@@ -6,9 +6,10 @@ import { groupMoves } from '../../domain/study';
 export default memo(function MoveList({ history, ply }) {
   const dispatch = useDispatch();
   const rows = useMemo(() => groupMoves(history), [history]);
-  const seek = (target) => dispatch(actions.seek({ id: 'review', ply: target }));
+  const seek = (target) => dispatch(actions.seek({ ply: target }));
   return (
     <div className="move-list">
+      <div className="move-row column-labels"><span>No.</span><span>White</span><span>Black</span></div>
       {rows.map((row) => (
         <div className="move-row" key={row.number}>
           <span className="move-number">{row.number}.</span>

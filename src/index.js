@@ -8,6 +8,7 @@ import reducer, { boot } from './application/state';
 import { createStudySaga } from './application/sagas';
 import { openStream, request } from './infrastructure/api';
 import { getGames, getArchives } from './infrastructure/archive';
+import { readView, listenView, goToStudy } from './infrastructure/navigation';
 import './index.css';
 
 const saga = createSagaMiddleware();
@@ -16,7 +17,7 @@ saga.run(createStudySaga({
   openStream, getGames, getArchives,
   avatar: async (name, signal) => (await request(`/archive/players/${encodeURIComponent(name)}`, { signal })).avatar,
   copyText: (value) => navigator.clipboard.writeText(value),
-  scrollToReview: () => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' }),
+  readView, listenView, goToStudy,
 }));
 store.dispatch(boot());
 ReactDOM.createRoot(document.getElementById('root')).render(<Provider store={store}><App /></Provider>);

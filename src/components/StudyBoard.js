@@ -8,13 +8,13 @@ const customPieces = {
     width={squareWidth} height={squareWidth} style={{ display: 'block' }} />,
 };
 
-export default memo(function StudyBoard({ compact = false, ...props }) {
+export default memo(function StudyBoard(props) {
   return (
-    <div className={compact ? 'variation-board-frame' : 'board-frame'}>
+    <div className="board-frame">
       <Chessboard {...props} customPieces={customPieces}
         customLightSquareStyle={{ backgroundColor: '#e9ddc7' }}
         customDarkSquareStyle={{ backgroundColor: '#9a7457' }}
-        customBoardStyle={{ borderRadius: compact ? '6px' : '8px', overflow: 'hidden' }}
+        customBoardStyle={{ borderRadius: '5px', overflow: 'hidden' }}
       />
     </div>
   );

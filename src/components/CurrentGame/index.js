@@ -1,131 +1,179 @@
-import React, { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Chess } from 'chess.js';
-import EvalGraph from '../EvalGraph';
-import { MoveStory, EvidenceBoards } from './MoveStory';
+import { actions, currentFen, evaluate, movePiece } from '../../application/state';
+import { formatScore, moveLabel } from '../../domain/study';
+import { turningPoint } from '../../domain/turningPoint';
+import { isExampleMoment } from '../../domain/example';
 import StudyBoard from '../StudyBoard';
-import { actions, currentFen, evaluate, movePiece, newGame, reviewExample } from '../../application/state';
+import EvalGraph from '../EvalGraph';
+import AnalysisControls from '../AnalysisControls';
 import MoveList from './MoveList';
-import { formatScore, moveNumber } from '../../domain/study';
+import MoveStory from './MoveStory';
+import Playback from './Playback';
+
+function gameTitle(study) {
+  const { White, Black, WhiteElo, BlackElo, Event } = study.headers;
+  if (White && Black && White !== '?' && Black !== '?') {
+    const player = (name, rating) => (rating && rating !== '?' ? name + ' (' + rating + ')' : name);
+    return player(White, WhiteElo) + ' vs. ' + player(Black, BlackElo);
+  }
+  return Event && Event !== '?' ? Event : study.history.length ? 'Game study' : 'New position';
+}
 
 export default function CurrentGame() {
   const dispatch = useDispatch();
-  const { study, revision, clock: playback, evaluation: evaluations, orientation, promotion } = useSelector((state) => state.review);
+  const { study, revision, clock, evaluation, orientation, promotion, origin } = useSelector(
+    (s) => s.review,
+  );
+  const tab = useSelector((s) => s.tab);
+  const showPath = useSelector((s) => s.showPath);
   const fen = useSelector(currentFen);
-  const { history, headers } = study;
-  const { ply } = playback;
-  const score = ply ? evaluations.scores[ply - 1] : evaluations.start;
-  const isWhiteTurn = fen.split(' ')[1] === 'w';
-  const topPlayer = orientation === 'white' ? 'Black' : 'White';
-  const bottomPlayer = orientation === 'white' ? 'White' : 'Black';
-  const bottomToMove = isWhiteTurn === (orientation === 'white');
-  const playerName = (color) => [headers[color] || color, headers[`${color}Elo`]].filter(Boolean).join(' · ');
-  const seek = (value) => dispatch(actions.seek({ id: 'review', ply: value }));
-
-  const drop = useCallback((from, to) => {
-    const legal = new Chess(fen).moves({ square: from, verbose: true }).find((move) => move.to === to);
-    if (!legal) return false;
-    dispatch(legal.promotion ? actions.promotion({ from, to }) : movePiece({ from, to }));
-    return !legal.promotion;
-  }, [dispatch, fen]);
-
+  const { history } = study;
+  const { ply } = clock;
+  const move = history[ply - 1];
+  const score = ply ? evaluation.scores[ply - 1] : evaluation.start;
+  const before = ply > 1 ? evaluation.scores[ply - 2] : evaluation.start;
+  const path = evaluation.stories[ply - 1]?.reply?.[0] || (isExampleMoment(study, ply) ? 'd8h4' : null);
+  const arrows = useMemo(
+    () => (showPath && path ? [[path.slice(0, 2), path.slice(2, 4)]] : []),
+    [path, showPath],
+  );
+  const highlights = useMemo(
+    () =>
+      move
+        ? { [move.from]: { backgroundColor: '#dbc477' }, [move.to]: { backgroundColor: '#e7cc78' } }
+        : {},
+    [move],
+  );
+  const turn = useMemo(
+    () => (evaluation.pending || evaluation.error ? null : turningPoint(history, evaluation)),
+    [history, evaluation],
+  );
+  const game = origin?.study || study;
+  const result = { '1-0': 'White wins', '0-1': 'Black wins', '1/2-1/2': 'Draw' }[game.headers.Result];
+  const side = fen.split(' ')[1] === 'w' ? 'White' : 'Black';
+  const drop = useCallback(
+    (from, to) => {
+      const legal = new Chess(fen).moves({ square: from, verbose: true }).find((m) => m.to === to);
+      if (!legal) return false;
+      dispatch(legal.promotion ? actions.promotion({ from, to }) : movePiece({ from, to }));
+      return !legal.promotion;
+    },
+    [dispatch, fen],
+  );
+  const seek = (next) => dispatch(actions.seek({ ply: next }));
+  const anchor = origin?.study.history[origin.ply - 1];
   return (
-    <section className="current-game panel" aria-labelledby="review-title">
-      <div className="review-card-header">
-        <div>
-          <div className="section-kicker">THE GAME, MOVE BY MOVE</div>
-          <h2 id="review-title">Game review</h2>
-        </div>
-        <button className="quiet-button" type="button" onClick={() => dispatch(newGame())}>
-          <span aria-hidden="true">＋</span> New game
-        </button>
+    <section className="current-game" aria-labelledby="study-title">
+      <div className="study-heading">
+        <h1 id="study-title">{gameTitle(game)}</h1>
+        <p>
+          {game.history.length} half-moves{result && ' · ' + result}
+        </p>
       </div>
-
-      <div className="review-board-layout">
-        <div className="board-column">
-          <div className={`evaluation-banner ${score?.value > 0 ? 'is-positive' : score?.value < 0 ? 'is-negative' : ''}`}>
-            <span className="evaluation-label"><span className="live-dot" /> POSITION EVALUATION</span>
-            <strong aria-live="polite">{evaluations.pending && !score ? '…' : formatScore(score)}</strong>
-            <span className="evaluation-side">{evaluations.error ? 'Evaluation unavailable' :
-              score?.type === 'mate' ? (score.value === 0 ? 'Checkmate' : 'Forced mate') : 'Pawns · White perspective'}</span>
+      <div className="workspace">
+        <section className="board-column" aria-label="Study board">
+          <div className="board-heading">
+            <strong>
+              <i className={side.toLowerCase()} />
+              {score?.type === 'mate' && score.value === 0
+                ? 'Checkmate · ' + formatScore(score)
+                : side + ' to move'}
+            </strong>
+            <button
+              className="text-button"
+              aria-label="Flip board"
+              onClick={() => dispatch(actions.flip())}
+            >
+              ⇅ Flip board
+            </button>
           </div>
-
-          {evaluations.error && <div className="form-error" role="alert">{evaluations.error} <button className="quiet-button" onClick={() => dispatch(evaluate())}>Retry evaluation</button></div>}
-
-          <div className="board-player player-top">
-            <span className="player-piece" aria-hidden="true">{topPlayer === 'Black' ? '♟' : '♙'}</span>
-            <span>{playerName(topPlayer)}</span>
-            <small>{topPlayer}</small>
-          </div>
-
-          <StudyBoard key={revision} id="review" position={fen} boardOrientation={orientation} animationDuration={playback.playing ? 250 : 0} onPieceDrop={drop} />
+          <StudyBoard
+            key={revision}
+            id="review"
+            position={fen}
+            boardOrientation={orientation}
+            onPieceDrop={drop}
+            animationDuration={clock.playing ? 200 : 0}
+            customArrows={arrows}
+            customArrowColor="rgba(143,76,37,0.82)"
+            customSquareStyles={highlights}
+          />
           {promotion && (
-            <div role="group" aria-label="Choose promotion piece">
-              {Object.entries({ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }).map(([piece, name]) => (
-                <button className="quiet-button" key={piece} onClick={() => dispatch(movePiece({ ...promotion, promotion: piece }))}>{name}</button>
-              ))}
-              <button className="quiet-button" onClick={() => dispatch(actions.promotion(null))}>Cancel</button>
+            <div className="promotion" role="group" aria-label="Choose promotion piece">
+              {Object.entries({ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }).map(
+                ([piece, name]) => (
+                  <button
+                    key={piece}
+                    onClick={() => dispatch(movePiece({ ...promotion, promotion: piece }))}
+                  >
+                    {name}
+                  </button>
+                ),
+              )}
+              <button onClick={() => dispatch(actions.promotion(null))}>Cancel</button>
             </div>
           )}
-
-          <div className="board-player player-bottom">
-            <span className="player-piece" aria-hidden="true">{bottomPlayer === 'White' ? '♙' : '♟'}</span>
-            <span>{playerName(bottomPlayer)}</span>
-            <small>{bottomPlayer}</small>
-            <span className={`turn-indicator ${bottomToMove ? 'is-active' : ''}`}>
-              {bottomToMove ? 'TO MOVE' : ''}
-            </span>
-          </div>
-
-          <div className="board-controls" aria-label="Game playback controls">
-            <button type="button" onClick={() => seek(0)} disabled={!ply} aria-label="Go to start" title="Go to start">|‹</button>
-            <button type="button" onClick={() => seek(ply - 1)} disabled={!ply} aria-label="Previous move" title="Previous move">‹</button>
-            <button className="play-button" type="button" onClick={() => dispatch(actions.toggle('review'))} disabled={!history.length} aria-label={playback.playing ? 'Pause game' : 'Play game'} title={playback.playing ? 'Pause' : 'Play'}>
-              {playback.playing ? 'Ⅱ' : '▶'}
+          <Playback clock={clock} history={history} />
+        </section>
+        <aside className="inspector" aria-label="Position details">
+          {origin && (
+            <button className="back-to-game" onClick={() => dispatch(actions.returned())}>
+              ↩ Return to {anchor ? moveLabel(anchor) : 'game start'}
             </button>
-            <button type="button" onClick={() => seek(ply >= history.length ? 1 : ply + 1)} disabled={!history.length} aria-label="Next move" title="Next move">›</button>
-            <button className="flip-button" type="button" onClick={() => dispatch(actions.flip('review'))} aria-label="Flip board" title="Flip board">⇅ <span>Flip board</span></button>
-            <span className="move-position">{history.length ? `${ply ? moveNumber(history[ply - 1]) : 'Start'} / ${moveNumber(history[history.length - 1])}` : '— / —'}</span>
-          </div>
-
-          <div className="playback-speed">
-            <label htmlFor="speed-current-game">Playback speed</label>
-            <input
-              id="speed-current-game"
-              type="range"
-              min="0.5"
-              max="5"
-              step="0.5"
-              value={playback.speed}
-              onChange={(event) => dispatch(actions.speed({ id: 'review', value: Number(event.target.value) }))}
-            />
-            <span>{playback.speed}s / move</span>
-          </div>
-
-          <div className="evaluation-chart-card">
-            <div className="chart-heading"><span>Evaluation over time</span><small>White advantage ↑</small></div>
-            <EvalGraph scores={evaluations.scores} history={history} />
-          </div>
-        </div>
-
-        <aside className="move-panel" aria-label="Move list">
-          <MoveStory />
-          <div className="move-panel-heading">
-            <div><span className="section-kicker">FOLLOW THE STORY</span><h3>Moves</h3></div>
-            <span className="count-pill">{history.length} ply</span>
-          </div>
-          {history.length ? (
-            <MoveList history={history} ply={ply} />
-          ) : (
-            <div className="moves-empty"><span aria-hidden="true">♟</span><strong>Every review starts somewhere.</strong><small>Load a PGN to step through the moves, or make a move on the board.</small><button className="quiet-button" onClick={() => dispatch(reviewExample())}>Try a narrated game</button></div>
           )}
-          <div className="turn-note">
-            <span className={`turn-dot ${isWhiteTurn ? 'white-turn' : 'black-turn'}`} />
-            {isWhiteTurn ? 'White' : 'Black'} to move
+          <div className="view-switch" role="group" aria-label="Position view">
+            <button aria-pressed={tab === 'review'} onClick={() => dispatch(actions.tab('review'))}>
+              {origin ? 'Line review' : 'Game review'}
+            </button>
+            <button aria-pressed={tab === 'lines'} onClick={() => dispatch(actions.tab('lines'))}>
+              Engine lines
+            </button>
           </div>
+          {tab === 'lines' ? (
+            <AnalysisControls />
+          ) : (
+            <>
+              <MoveStory turn={turn} path={path} />
+              <section className="scoresheet">
+                <div className="section-heading">
+                  <h3>Move list</h3>
+                  <small>{origin ? 'Explored line' : 'Played in the game'}</small>
+                </div>
+                <MoveList history={history} ply={ply} />
+              </section>
+              <section className="evaluation-banner">
+                <div className="section-heading">
+                  <h3>Evaluation</h3>
+                  <strong aria-live="polite">
+                    {score ? formatScore(score) : evaluation.pending ? '…' : '—'}
+                  </strong>
+                </div>
+                <EvalGraph scores={evaluation.scores} history={history} ply={ply} onSeek={seek} />
+                <div className="evaluation-caption">
+                  <small>
+                    White’s perspective
+                    {ply > 0 && before && score
+                      ? ' · ' + formatScore(before) + ' → ' + formatScore(score)
+                      : ''}
+                  </small>
+                  {turn && turn.ply !== ply && (
+                    <button className="text-button" onClick={() => seek(turn.ply)}>
+                      Turning point · {moveLabel(history[turn.ply - 1])}
+                    </button>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
+          {evaluation.error && (
+            <p className="form-error" role="alert">
+              {evaluation.error} <button onClick={() => dispatch(evaluate())}>Retry evaluation</button>
+            </p>
+          )}
         </aside>
       </div>
-      <EvidenceBoards />
     </section>
   );
 }

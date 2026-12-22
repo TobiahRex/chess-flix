@@ -55,3 +55,29 @@ test('playing a branch retains the evaluated prefix, board identity and playback
   expect(state.review.evaluation.stories.map((s) => s.title)).toEqual(['0', '1']);
   expect(state.review).toMatchObject({ revision, clock: { ply: 3, speed: 0.5, playing: false }, format: 'fen' });
 });
+
+test('returning from a nested line restores the original game, cursor, and analysis', () => {
+  const { game } = parseStudy('1. e4 e5 2. Nf3');
+  const study = snapshot(game, 'pgn');
+  let state = reducer(undefined, actions.opened({ study, ply: 2 }));
+  state = reducer(state, actions.tab('lines'));
+  state = reducer(state, actions.linesStarted());
+  state = reducer(state, actions.candidates([{ history: [{ san: 'Bc4' }] }]));
+  state = reducer(state, actions.plyReceived({ index: 0, score: { type: 'cp', value: 24 } }));
+  const original = state;
+
+  const line = branchAt(study, 2);
+  const move = line.move('Bc4');
+  state = reducer(state, actions.movePlayed({ move, pgn: line.pgn(), headers: line.header() }));
+  line.move('Nc6');
+  state = reducer(state, actions.branchOpened({ study: snapshot(line, 'pgn'), base: 3, label: 'Engine reply' }));
+  state = reducer(state, actions.evalFinished());
+  state = reducer(state, actions.returned());
+
+  expect(state.review.study).toEqual(original.review.study);
+  expect(state.review.evaluation).toEqual(original.review.evaluation);
+  expect(state.review.clock).toEqual(original.review.clock);
+  expect(state.review.origin).toBeNull();
+  expect(state.lines).toEqual(original.lines);
+  expect(state.tab).toBe('lines');
+});
