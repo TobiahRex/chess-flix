@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { actions, useLine } from '../../application/state';
+import { actions, studyLine } from '../../application/state';
 import { formatScore, moveLabel, positionAt } from '../../domain/study';
 import StudyBoard from '../StudyBoard';
 import EvalGraph from '../EvalGraph';
@@ -51,7 +51,7 @@ function PreviewGame({ gameData, gameIx }) {
         <label htmlFor={`speed-${gameIx}`}>Speed</label>
         <input id={`speed-${gameIx}`} type="range" min="0.5" max="6" step="0.5" value={playback.speed} onChange={(event) => dispatch(actions.speed({ id: gameIx, value: Number(event.target.value) }))} />
         <span>{playback.speed}s</span>
-        <button type="button" className="quiet-button use-line-button" onClick={() => dispatch(useLine(gameIx))}>Study this position <span aria-hidden="true">→</span></button>
+        <button type="button" className="quiet-button use-line-button" onClick={() => dispatch(studyLine(gameIx))}>Study this position <span aria-hidden="true">→</span></button>
       </div>
     </article>
   );

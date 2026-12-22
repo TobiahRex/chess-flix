@@ -6,7 +6,7 @@ export const boot = createAction('app/started');
 export const importStudy = createAction('review/import');
 export const newGame = createAction('review/new');
 export const movePiece = createAction('review/move');
-export const useLine = createAction('variations/study');
+export const studyLine = createAction('variations/study');
 export const studyArchive = createAction('archive/study');
 export const evaluate = createAction('evaluation/retry');
 export const analyze = createAction('variations/request');
@@ -46,14 +46,14 @@ function changePly(state, id, value, pause) {
 const slice = createSlice({
   name: 'study',
   initialState: {
-    review: { draft: SAMPLE_PGN, study: snapshot(new Chess(), 'fen'), clock: clock(1), format: 'fen', orientation: 'white', promotion: null,
+    review: { revision: 0, draft: SAMPLE_PGN, study: snapshot(new Chess(), 'fen'), clock: clock(1), format: 'fen', orientation: 'white', promotion: null,
       importError: '', copyStatus: '', evaluation: emptyEvaluation() },
     lines: emptyLines(), options: { depth: 20, previewCount: 3 },
     archive: { months: [], month: '', games: [], page: 0, avatars: {}, loadingMonths: true, loadingGames: false, error: '' },
   },
   reducers: {
     opened(state, { payload: { study, ply, resetOptions } }) {
-      Object.assign(state.review, { study, clock: { ...clock(1), ply }, format: study.type, promotion: null,
+      Object.assign(state.review, { study, revision: state.review.revision + 1, clock: { ...clock(1), ply }, format: study.type, promotion: null,
         importError: '', copyStatus: '', evaluation: emptyEvaluation() });
       state.lines = emptyLines();
       if (resetOptions) state.options = { depth: 20, previewCount: 3 };

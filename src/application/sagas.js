@@ -2,7 +2,7 @@ import { all, call, delay, fork, put, race, select, take, takeEvery, takeLatest 
 import { Chess } from 'chess.js';
 import { branchAt, gameFromStudy, parseStudy, snapshot, variationStudy } from '../domain/study';
 import { actions as a, analyze, boot, copy, currentFen, currentNotation, evaluate, importStudy,
-  isMainMove, loadGames, loadMonths, movePiece, newGame, reviewClock, studyArchive, useLine, visibleGames } from './state';
+  isMainMove, loadGames, loadMonths, movePiece, newGame, reviewClock, studyArchive, studyLine, visibleGames } from './state';
 
 function* playback(id) {
   const changed = (action) => a.opened.match(action) || a.lineReceived.match(action) || a.linesStarted.match(action) ||
@@ -22,7 +22,7 @@ export function createStudySaga(ports) {
     try {
       let game, type, ply;
       if (newGame.match(action)) { game = new Chess(); type = 'fen'; ply = 0; }
-      else if (useLine.match(action)) {
+      else if (studyLine.match(action)) {
         const line = yield select((s) => s.lines.games[action.payload]);
         ply = line.clock.ply;
         game = new Chess(line.study.start);
@@ -33,7 +33,7 @@ export function createStudySaga(ports) {
         ply = game.history().length ? 1 : 0;
       }
       yield put(a.opened({ study: snapshot(game, type), ply, resetOptions: importStudy.match(action) }));
-      if (studyArchive.match(action) || useLine.match(action)) yield call(ports.scrollToReview);
+      if (studyArchive.match(action) || studyLine.match(action)) yield call(ports.scrollToReview);
     } catch (error) {
       yield put(studyArchive.match(action) ? a.archiveError(error.message) : a.importFailed(error.message));
     }
@@ -139,7 +139,7 @@ export function createStudySaga(ports) {
 
   return function* root() {
     yield all([
-      takeEvery([importStudy.type, newGame.type, studyArchive.type, useLine.type], open),
+      takeEvery([importStudy.type, newGame.type, studyArchive.type, studyLine.type], open),
       takeEvery(movePiece.type, drop),
       takeLatest([boot.type, evaluate.type, a.opened.type], evaluations),
       takeLatest((action) => analyze.match(action) || a.opened.match(action) || isMainMove(action), variations),

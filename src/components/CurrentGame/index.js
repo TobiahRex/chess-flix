@@ -8,7 +8,7 @@ import { formatScore, groupMoves, moveNumber } from '../../domain/study';
 
 export default function CurrentGame() {
   const dispatch = useDispatch();
-  const { study, clock: playback, evaluation: evaluations, orientation, promotion } = useSelector((state) => state.review);
+  const { study, revision, clock: playback, evaluation: evaluations, orientation, promotion } = useSelector((state) => state.review);
   const fen = useSelector(currentFen);
   const { history, headers } = study;
   const { ply } = playback;
@@ -55,7 +55,7 @@ export default function CurrentGame() {
             <small>{topPlayer}</small>
           </div>
 
-          <StudyBoard id="review" position={fen} boardOrientation={orientation} onPieceDrop={drop} />
+          <StudyBoard key={revision} id="review" position={fen} boardOrientation={orientation} animationDuration={playback.playing ? 250 : 0} onPieceDrop={drop} />
           {promotion && (
             <div role="group" aria-label="Choose promotion piece">
               {Object.entries({ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }).map(([piece, name]) => (
