@@ -1,12 +1,14 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { actions, analyze, explore } from '../../application/state';
+import { actions, analyze } from '../../application/state';
+import { currentAnalysis } from '../../application/positionTree';
 import { formatScore } from '../../domain/study';
 
 export default function AnalysisControls() {
   const dispatch = useDispatch();
   const { depth, previewCount } = useSelector((s) => s.options);
-  const { games, suggestions, pending, finished, error } = useSelector((s) => s.lines);
-  const count = Math.max(games.length, suggestions.length);
+  const { entries, pending, finished, error } = useSelector(currentAnalysis);
+  const nodes = useSelector((s) => s.tree.nodes);
+  const count = entries.length;
   return (
     <section className="analysis-panel" aria-label="Engine lines">
       <h2>Explore this position</h2>
@@ -50,21 +52,17 @@ export default function AnalysisControls() {
       )}
       {finished && !count && <p role="status">This position has ended. There are no candidate lines.</p>}
       <div className="candidate-list">
-        {Array.from({ length: count }, (_, rank) => {
-          const candidate = games[rank]?.study || suggestions[rank];
-          const [first, ...rest] = candidate.history;
+        {entries.map(({ id, score }, rank) => {
+          const node = nodes[id];
+          const [first, ...rest] = node.study.history.slice(node.ply - 1);
           return (
-            <button
-              key={first.lan}
-              className="candidate"
-              onClick={() => dispatch(explore({ source: 'candidate', rank }))}
-            >
+            <button key={first.lan} className="candidate" onClick={() => dispatch(actions.visited(id))}>
               <span className="rank">{rank + 1}</span>
               <span>
                 <strong>{first.san}</strong>
                 <small>{rest.map((m) => m.san).join(' ') || 'Study this move'}</small>
               </span>
-              <span>{games[rank] && formatScore(games[rank].scores[0])} ↗</span>
+              <span>{score && formatScore(score)} ↗</span>
             </button>
           );
         })}

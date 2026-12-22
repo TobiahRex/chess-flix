@@ -783,3 +783,72 @@ small,
     font-size: 19px;
   }
 }
+
+.position-tree {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+  display: flow-root;
+  font-size: 13px;
+}
+.save-position {
+  float: right;
+}
+.position-tree summary {
+  width: fit-content;
+  padding: 4px 0;
+  font-weight: 650;
+  color: var(--dark);
+}
+.position-tree summary span {
+  margin-left: 4px;
+  color: var(--sub);
+  font-weight: 400;
+}
+.position-tree p {
+  margin: 8px 0;
+  color: var(--sub);
+}
+.tree-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0;
+}
+.tree-controls select {
+  margin-right: auto;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 4px;
+  background: var(--paper);
+}
+.tree-controls button {
+  min-width: 34px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 4px;
+}
+.tree-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 190px;
+  overflow: auto;
+}
+.tree-list button {
+  display: grid;
+  grid-template-columns: 3em 1fr auto;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.tree-list button[aria-current] {
+  background: var(--mint);
+}
+.tree-depth,
+.tree-list small {
+  color: var(--sub);
+  font-size: 12px;
+}

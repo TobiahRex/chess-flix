@@ -1,3 +1,5 @@
+import { traverse } from './domain/positionTree';
+import { activeNode } from './application/positionTree';
 import { Chess } from 'chess.js';
 import reducer, { actions } from './application/state';
 import { branchAt, formatScore, groupMoves, moveLabel, parseStudy, snapshot } from './domain/study';
@@ -56,28 +58,74 @@ test('playing a branch retains the evaluated prefix, board identity and playback
   expect(state.review).toMatchObject({ revision, clock: { ply: 3, speed: 0.5, playing: false }, format: 'fen' });
 });
 
-test('returning from a nested line restores the original game, cursor, and analysis', () => {
-  const { game } = parseStudy('1. e4 e5 2. Nf3');
-  const study = snapshot(game, 'pgn');
-  let state = reducer(undefined, actions.opened({ study, ply: 2 }));
-  state = reducer(state, actions.tab('lines'));
-  state = reducer(state, actions.linesStarted());
-  state = reducer(state, actions.candidates([{ history: [{ san: 'Bc4' }] }]));
-  state = reducer(state, actions.plyReceived({ index: 0, score: { type: 'cp', value: 24 } }));
-  const original = state;
-
-  const line = branchAt(study, 2);
-  const move = line.move('Bc4');
-  state = reducer(state, actions.movePlayed({ move, pgn: line.pgn(), headers: line.header() }));
-  line.move('Nc6');
-  state = reducer(state, actions.branchOpened({ study: snapshot(line, 'pgn'), base: 3, label: 'Engine reply' }));
-  state = reducer(state, actions.evalFinished());
-  state = reducer(state, actions.returned());
-
-  expect(state.review.study).toEqual(original.review.study);
-  expect(state.review.evaluation).toEqual(original.review.evaluation);
-  expect(state.review.clock).toEqual(original.review.clock);
-  expect(state.review.origin).toBeNull();
-  expect(state.lines).toEqual(original.lines);
+test('snapshots preserve the source position, siblings, and intermediate parents', () => {
+  const makeStudy = (pgn) => snapshot(parseStudy(pgn).game, 'pgn');
+  const root = makeStudy('1. e4 e5 2. Nf3');
+  let state = reducer(undefined, actions.opened({ study: root, ply: 1 }));
+  const apply = (action) => { state = reducer(state, action); };
+  const receive = (parentId, pgn) => apply(actions.candidatesReceived([{
+    parentId, study: makeStudy(pgn), score: { type: 'cp', value: 24 }, complete: true,
+  }]));
+  apply(actions.tab('lines'));
+  apply(actions.linesStarted());
+  receive(0, '1. e4 c5');
+  receive(0, '1. e4 e6');
+  apply(actions.visited(1));
+  apply(actions.linesStarted());
+  receive(1, '1. e4 c5 2. Nf3');
+  receive(1, '1. e4 c5 2. Nc3');
+  // Parent completion can arrive while a grandchild is selected.
+  apply(actions.visited(4));
+  receive(0, '1. e4 c5 2. c3');
+  apply(actions.linesFinished({ parentId: 0 }));
+  expect(activeNode(state).id).toBe(4);
+  expect(state.review.study.history.at(-1).san).toBe('Nc3');
+  apply(actions.returned());
+  expect(activeNode(state).id).toBe(1);
+  expect(state.review.clock.ply).toBe(2);
+  expect(state.tree.nodes[1].analysis.entries.map((x) => x.id)).toEqual([3, 4]);
+  apply(actions.returned());
+  expect(activeNode(state).id).toBe(0);
+  expect(state.review.study).toEqual(root);
+  expect(state.review.clock.ply).toBe(1);
   expect(state.tab).toBe('lines');
+  expect(traverse(state.tree.nodes)).toEqual([0, 1, 2, 3, 4]);
+  expect(traverse(state.tree.nodes, 'depth')).toEqual([0, 1, 3, 4, 2]);
+  apply(actions.linesStarted());
+  receive(0, '1. e4 e6');
+  expect(state.tree.nodes).toHaveLength(5);
+  apply(actions.seek({ ply: 3 }));
+  apply(actions.savedPosition());
+  apply(actions.savedPosition());
+  expect(state.tree.nodes).toHaveLength(6);
+  expect(activeNode(state)).toMatchObject({ parent: 0, ply: 3 });
+  apply(actions.returned());
+  expect(state.review.clock.ply).toBe(1);
+  apply(actions.opened({ study: root, ply: 0 }));
+  expect(state.tree.nodes).toHaveLength(0);
+});
+
+test('an early candidate receives its continuation without moving the board or its descendants', () => {
+  const studyOf = (pgn) => snapshot(parseStudy(pgn).game, 'pgn');
+  let state = reducer(undefined, actions.opened({ study: studyOf('1. e4 e5'), ply: 1 }));
+  const apply = (action) => { state = reducer(state, action); };
+  const candidate = (parentId, pgn, complete) => apply(actions.candidatesReceived([{
+    parentId, study: studyOf(pgn), complete, score: null,
+  }]));
+  apply(actions.linesStarted());
+  candidate(0, '1. e4 c5', false);
+  apply(actions.visited(1));
+  apply(actions.linesStarted());
+  candidate(1, '1. e4 c5 2. c3', false);
+  candidate(0, '1. e4 c5 2. Nf3 d6', true);
+  expect(activeNode(state).children).toEqual([2]);
+  expect(state.review.clock.ply).toBe(2);
+  expect(state.review.study.history.map((m) => m.san)).toEqual(['e4','c5','Nf3','d6']);
+  apply(actions.seek({ ply: 4 }));
+  apply(actions.savedPosition());
+  expect(activeNode(state)).toMatchObject({ id: 3, parent: 1, level: 2, ply: 4 });
+  apply(actions.visited(2));
+  expect(state.review.study.history.at(-1).san).toBe('c3');
+  apply(actions.returned());
+  expect(state.review.clock.ply).toBe(2);
 });

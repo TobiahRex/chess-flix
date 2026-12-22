@@ -1,4 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
+import { activeNode } from '../../application/positionTree';
 import { actions, explore } from '../../application/state';
 import { moveLabel } from '../../domain/study';
 import { isExampleMoment } from '../../domain/example';
@@ -9,9 +10,9 @@ export default function MoveStory({ turn, path }) {
     study,
     clock: { ply },
     evaluation,
-    origin,
-    branchLabel,
   } = useSelector((s) => s.review);
+  const node = useSelector(activeNode);
+  const branch = node && node.parent !== null;
   const showingPath = useSelector((s) => s.showPath);
   const move = study.history[ply - 1];
   const story = evaluation.stories[ply - 1];
@@ -36,8 +37,8 @@ export default function MoveStory({ turn, path }) {
     <section className="move-story" aria-label="Move explanation">
       <div className="move-context">
         <strong>{move ? moveLabel(move) : 'Start'}</strong>
-        {origin ? (
-          <span>{branchLabel}</span>
+        {branch ? (
+          <span>{node.label}</span>
         ) : (
           (example || turn?.ply === ply) && <span className="moment">Turning point</span>
         )}
@@ -67,7 +68,7 @@ export default function MoveStory({ turn, path }) {
             {showingPath ? 'Hide path' : 'Show path'}
           </button>
         )}
-        {example && !origin ? (
+        {example && !branch ? (
           <button className="text-button" onClick={() => dispatch(explore({ source: 'example' }))}>
             Try 2. g3 ↗
           </button>

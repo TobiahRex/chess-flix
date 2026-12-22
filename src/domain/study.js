@@ -60,9 +60,3 @@ export function gameFromStudy(study) {
   if (study.pgn) game.loadPgn(study.pgn);
   return game;
 }
-
-export function variationStudy(line) {
-  const game = new Chess(line.startingPosition);
-  for (const move of line.moves) game.move(move);
-  return snapshot(game, 'fen');
-}

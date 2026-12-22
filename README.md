@@ -14,10 +14,16 @@ Start the sibling chess-flix-server on port 5001, install this repository’s de
 
 Components render Redux state and dispatch user actions. The study domain owns move history, PGN/FEN, numbering, and score presentation. Redux reducers project the game, selected ply, candidate lines, and archive. Sagas coordinate analysis streams, cancellation, playback, archive requests and clipboard operations. The entry point injects HTTP and browser capabilities into the sagas. No component opens a stream or starts a timer.
 
-The API sends one game evaluation per ply and one event per completed candidate line. Seeking to a different position cancels its old variation subscription. PGN export includes the active game. FEN export follows the selected board.
+The API sends one game evaluation per ply and one event per completed candidate line. Each candidate search streams into its source snapshot even while you explore another branch. Opening another game cancels the prior study’s searches. PGN export includes the active game. FEN export follows the selected board.
 
 ## Verification
 
 Run `CI=true yarn test --watchAll=false --runInBand` and `yarn build`. With Chrome installed and the API and UI running, `yarn test:browser` exercises the study controls and a live archive month. Set `STUDY_URL` to check a deployment or `TRACE_PATH` to save a Playwright trace.
 
-Game review pairs the selected move with a plain-language explanation and a turning-point shortcut when Stockfish detects a newly allowed or missed mate or a loss of at least one pawn of evaluation. Open a reply, a preferred move, or a ranked candidate to explore it on the study board. Return restores the original game and selected move. Candidate moves appear as soon as Stockfish ranks them and can be opened while continuations are being calculated.
+Game review pairs the selected move with a plain-language explanation and a turning-point shortcut when Stockfish detects a newly allowed or missed mate or a loss of at least one pawn of evaluation. Open a reply, a preferred move, or a ranked candidate to explore it on the study board. Return revisits the immediate parent snapshot. Candidate moves appear as soon as Stockfish ranks them and can be opened while continuations are being calculated.
+
+## Position tree
+
+Choose a move in Game review and select **Engine lines → Analyze position**. Each ranked move becomes a child in the position tree. Open a candidate, review its continuation, and analyze again to grow the next level. **Save position** records the current board and move history even without an engine search.
+
+Open **Position tree** beneath playback to jump to a snapshot by move, level, and parent number. The arrows visit snapshots in level order (breadth-first) or depth-first order. Repeating a search reuses children reached by the same move. The current tree survives a reload in the same browser tab. Opening or importing another game starts a new tree.

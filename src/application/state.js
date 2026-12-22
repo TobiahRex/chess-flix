@@ -1,6 +1,16 @@
-import { createAction, createSlice, current } from '@reduxjs/toolkit';
+import { createAction, createSlice } from '@reduxjs/toolkit';
 import { exampleStudy } from '../domain/example';
 import { positionAt } from '../domain/study';
+import { emptyTree } from '../domain/positionTree';
+import {
+  activeNode,
+  capturePosition,
+  childPosition,
+  emptyAnalysis,
+  newEvaluation,
+  receiveCandidate,
+  visitPosition,
+} from './positionTree';
 
 export const boot = createAction('app/started');
 export const importStudy = createAction('review/import');
@@ -22,8 +32,6 @@ const SAMPLE_PGN = `[Event "Example game"]
 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7`;
 
 const clock = (speed, playing = false) => ({ ply: 0, speed, playing });
-const emptyLines = { games: [], suggestions: [], pending: false, finished: false, error: '' };
-const emptyEvaluation = () => ({ scores: [], stories: [], start: null, pending: true, error: '' });
 export const currentFen = (state) => positionAt(state.review.study, state.review.clock.ply);
 export const currentNotation = (state) =>
   state.review.format === 'fen' ? currentFen(state) : state.review.study.pgn;
@@ -37,21 +45,6 @@ function changePly(state, value, pause) {
   if (pause) review.clock.playing = false;
   review.promotion = null;
   review.copyStatus = '';
-  state.lines = emptyLines;
-}
-
-// The return point belongs to the played game, even when exploring a line within another line.
-function rememberGame(state) {
-  const r = current(state.review);
-  if (!r.origin)
-    state.review.origin = {
-      study: r.study,
-      ply: r.clock.ply,
-      evaluation: r.evaluation,
-      format: r.format,
-      lines: state.lines,
-      tab: state.tab,
-    };
 }
 
 const slice = createSlice({
@@ -62,8 +55,6 @@ const slice = createSlice({
     showPath: true,
     review: {
       revision: 0,
-      origin: null,
-      branchLabel: '',
       draft: SAMPLE_PGN,
       study: exampleStudy,
       clock: { ...clock(1), ply: 3 },
@@ -72,9 +63,9 @@ const slice = createSlice({
       promotion: null,
       importError: '',
       copyStatus: '',
-      evaluation: emptyEvaluation(),
+      evaluation: newEvaluation(),
     },
-    lines: emptyLines,
+    tree: emptyTree(),
     options: { depth: 20, previewCount: 3 },
     archive: {
       months: [],
@@ -91,17 +82,15 @@ const slice = createSlice({
     opened(state, { payload: { study, ply, resetOptions } }) {
       Object.assign(state.review, {
         study,
-        origin: null,
-        branchLabel: '',
         revision: state.review.revision + 1,
         clock: { ...clock(1), ply },
         format: study.type,
         promotion: null,
         importError: '',
         copyStatus: '',
-        evaluation: emptyEvaluation(),
+        evaluation: newEvaluation(),
       });
-      state.lines = emptyLines;
+      state.tree = emptyTree();
       state.tab = 'review';
       if (resetOptions) state.options = { depth: 20, previewCount: 3 };
     },
@@ -117,56 +106,60 @@ const slice = createSlice({
     pathToggled(state) {
       state.showPath = !state.showPath;
     },
-    branchOpened(state, { payload: { study, base, label } }) {
-      rememberGame(state);
-      const r = state.review;
-      Object.assign(r, {
-        study,
-        branchLabel: label,
-        promotion: null,
-        copyStatus: '',
-        clock: { ...r.clock, playing: false, ply: base + 1 },
-        evaluation: {
-          ...emptyEvaluation(),
-          start: r.evaluation.start,
-          scores: r.evaluation.scores.slice(0, base),
-          stories: r.evaluation.stories.slice(0, base),
-        },
+    resumed(state, { payload: { tree, cursor, options, tab } }) {
+      Object.assign(state, { tree, options, tab });
+      Object.assign(state.review, {
+        study: cursor.study,
+        format: cursor.format,
+        orientation: cursor.orientation,
+        clock: { ply: cursor.ply, playing: false, speed: cursor.speed },
+        evaluation: newEvaluation(),
       });
-      state.lines = emptyLines;
-      state.tab = 'review';
+    },
+    sessionError(state) {
+      state.tree.storageError = 'This tab could not save its position tree for reload.';
+    },
+    savedPosition(state) {
+      capturePosition(state);
+      state.review.clock.playing = false;
+    },
+    traversal(state, { payload }) {
+      state.tree.order = payload;
+    },
+    visited(state, { payload }) {
+      visitPosition(state, payload);
     },
     returned(state) {
-      const r = state.review;
-      if (!r.origin) return;
-      const { study, ply, evaluation, format, lines, tab } = r.origin;
-      Object.assign(r, {
-        study,
-        evaluation,
-        format,
-        origin: null,
-        branchLabel: '',
-        promotion: null,
-        copyStatus: '',
-        clock: { ...r.clock, ply, playing: false },
-      });
-      state.lines = lines;
-      state.tab = tab;
+      visitPosition(state, activeNode(state)?.parent);
+    },
+    branchOpened(state, { payload: { study, base, label } }) {
+      const parent = capturePosition(state);
+      const child = childPosition(state, parent.id, study, base + 1, label);
+      visitPosition(state, child.id);
     },
     movePlayed(state, { payload: { move, pgn, headers } }) {
-      const { study, clock: playback, evaluation } = state.review;
-      const prefix = playback.ply;
-      if (prefix < study.history.length && !state.review.origin) {
-        rememberGame(state);
-        state.review.branchLabel = 'Your continuation';
+      const { study, clock, evaluation, format } = state.review;
+      const ply = clock.ply;
+      if (state.tree.active !== null || ply < study.history.length) {
+        const parent = capturePosition(state);
+        const branch = {
+          start: study.start,
+          history: [...study.history.slice(0, ply), move],
+          pgn,
+          headers,
+          type: 'pgn',
+        };
+        const child = childPosition(state, parent.id, branch, ply + 1, 'Your move');
+        child.format = format;
+        visitPosition(state, child.id);
+        state.tab = 'review';
+      } else {
+        study.history.push(move);
+        Object.assign(study, { pgn, headers, type: 'pgn' });
+        Object.assign(evaluation, { pending: true, error: '' });
+        changePly(state, ply + 1, true);
       }
-      study.history.splice(prefix, study.history.length - prefix, move);
-      Object.assign(study, { pgn, headers, type: 'pgn' });
-      evaluation.scores.splice(prefix);
-      evaluation.stories.splice(prefix);
-      Object.assign(evaluation, { pending: true, error: '' });
       state.review.importError = '';
-      changePly(state, prefix + 1, true);
     },
     editDraft(state, { payload }) {
       state.review.draft = payload;
@@ -221,20 +214,19 @@ const slice = createSlice({
       state.review.evaluation.scores[payload.index] = payload.score;
       state.review.evaluation.stories[payload.index] = payload.story || null;
     },
-    candidates(state, { payload }) {
-      state.lines.suggestions = payload;
-    },
     evalFinished(state, { payload = '' }) {
       Object.assign(state.review.evaluation, { pending: false, error: payload });
     },
     linesStarted(state) {
-      state.lines = { ...emptyLines, pending: true };
+      const node = capturePosition(state);
+      state.review.clock.playing = false;
+      node.analysis = { ...emptyAnalysis, pending: true, options: { ...state.options } };
     },
-    lineReceived(state, { payload }) {
-      state.lines.games.push(payload);
+    candidatesReceived(state, { payload }) {
+      for (const candidate of payload) receiveCandidate(state, candidate);
     },
-    linesFinished(state, { payload = '' }) {
-      Object.assign(state.lines, { pending: false, finished: !payload, error: payload });
+    linesFinished(state, { payload: { parentId, error = '' } }) {
+      Object.assign(state.tree.nodes[parentId].analysis, { pending: false, finished: !error, error });
     },
     monthsStarted(state) {
       state.archive.loadingMonths = true;

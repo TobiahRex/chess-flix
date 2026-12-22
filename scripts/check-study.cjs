@@ -188,6 +188,7 @@ async function check(page) {
     page.setDefaultTimeout(45000);
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await require('./check-tree.cjs')(page);
     await check(page);
     assert.deepEqual(errors, []);
   } finally {

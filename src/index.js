@@ -9,6 +9,7 @@ import { createStudySaga } from './application/sagas';
 import { openStream, request } from './infrastructure/api';
 import { getGames, getArchives } from './infrastructure/archive';
 import { readView, listenView, goToStudy } from './infrastructure/navigation';
+import { readStudySession, writeStudySession, listenForPageExit } from './infrastructure/studySession';
 import './index.css';
 
 const saga = createSagaMiddleware();
@@ -17,7 +18,7 @@ saga.run(createStudySaga({
   openStream, getGames, getArchives,
   avatar: async (name, signal) => (await request(`/archive/players/${encodeURIComponent(name)}`, { signal })).avatar,
   copyText: (value) => navigator.clipboard.writeText(value),
-  readView, listenView, goToStudy,
+  readView, listenView, goToStudy, readStudySession, writeStudySession, listenForPageExit,
 }));
 store.dispatch(boot());
 ReactDOM.createRoot(document.getElementById('root')).render(<Provider store={store}><App /></Provider>);

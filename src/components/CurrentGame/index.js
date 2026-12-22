@@ -5,6 +5,8 @@ import { actions, currentFen, evaluate, movePiece } from '../../application/stat
 import { formatScore, moveLabel } from '../../domain/study';
 import { turningPoint } from '../../domain/turningPoint';
 import { isExampleMoment } from '../../domain/example';
+import { activeNode } from '../../application/positionTree';
+import PositionTree, { positionLabel } from './PositionTree';
 import StudyBoard from '../StudyBoard';
 import EvalGraph from '../EvalGraph';
 import AnalysisControls from '../AnalysisControls';
@@ -23,7 +25,7 @@ function gameTitle(study) {
 
 export default function CurrentGame() {
   const dispatch = useDispatch();
-  const { study, revision, clock, evaluation, orientation, promotion, origin } = useSelector(
+  const { study, revision, clock, evaluation, orientation, promotion } = useSelector(
     (s) => s.review,
   );
   const tab = useSelector((s) => s.tab);
@@ -50,7 +52,9 @@ export default function CurrentGame() {
     () => (evaluation.pending || evaluation.error ? null : turningPoint(history, evaluation)),
     [history, evaluation],
   );
-  const game = origin?.study || study;
+  const game = useSelector((s) => s.tree.nodes[0]?.study) || study;
+  const parent = useSelector((s) => s.tree.nodes[activeNode(s)?.parent]);
+
   const result = { '1-0': 'White wins', '0-1': 'Black wins', '1/2-1/2': 'Draw' }[game.headers.Result];
   const side = fen.split(' ')[1] === 'w' ? 'White' : 'Black';
   const drop = useCallback(
@@ -63,7 +67,6 @@ export default function CurrentGame() {
     [dispatch, fen],
   );
   const seek = (next) => dispatch(actions.seek({ ply: next }));
-  const anchor = origin?.study.history[origin.ply - 1];
   return (
     <section className="current-game" aria-labelledby="study-title">
       <div className="study-heading">
@@ -116,16 +119,17 @@ export default function CurrentGame() {
             </div>
           )}
           <Playback clock={clock} history={history} />
+          <PositionTree />
         </section>
         <aside className="inspector" aria-label="Position details">
-          {origin && (
+          {parent && (
             <button className="back-to-game" onClick={() => dispatch(actions.returned())}>
-              ↩ Return to {anchor ? moveLabel(anchor) : 'game start'}
+              ↩ Return to {positionLabel(parent)} · #{parent.id + 1}
             </button>
           )}
           <div className="view-switch" role="group" aria-label="Position view">
             <button aria-pressed={tab === 'review'} onClick={() => dispatch(actions.tab('review'))}>
-              {origin ? 'Line review' : 'Game review'}
+              {parent ? 'Line review' : 'Game review'}
             </button>
             <button aria-pressed={tab === 'lines'} onClick={() => dispatch(actions.tab('lines'))}>
               Engine lines
@@ -139,7 +143,7 @@ export default function CurrentGame() {
               <section className="scoresheet">
                 <div className="section-heading">
                   <h3>Move list</h3>
-                  <small>{origin ? 'Explored line' : 'Played in the game'}</small>
+                  <small>{parent ? 'Explored line' : 'Played in the game'}</small>
                 </div>
                 <MoveList history={history} ply={ply} />
               </section>

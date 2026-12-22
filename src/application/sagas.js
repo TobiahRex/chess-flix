@@ -12,7 +12,8 @@ import {
   takeLatest,
 } from 'redux-saga/effects';
 import { Chess } from 'chess.js';
-import { branchAt, parseStudy, snapshot, variationStudy } from '../domain/study';
+import { branchAt, parseStudy, snapshot } from '../domain/study';
+import { activeNode, currentAnalysis } from './positionTree';
 import { examplePgn, isExampleMoment } from '../domain/example';
 import {
   actions as a,
@@ -38,6 +39,7 @@ const studyChanged = (action) =>
   a.opened.match(action) ||
   a.branchOpened.match(action) ||
   a.returned.match(action) ||
+  a.visited.match(action) ||
   a.movePlayed.match(action);
 
 function* playback() {
@@ -61,6 +63,26 @@ function* playback() {
 }
 
 export function createStudySaga(ports) {
+  function* resumeSession() {
+    const session = yield call(ports.readStudySession);
+    if (session) yield put(a.resumed(session));
+    else yield put(evaluate());
+  }
+  function* saveOnExit() {
+    const channel = eventChannel(ports.listenForPageExit);
+    try {
+      while (true) {
+        yield take(channel);
+        try {
+          yield call(ports.writeStudySession, yield select());
+        } catch {
+          yield put(a.sessionError());
+        }
+      }
+    } finally {
+      channel.close();
+    }
+  }
   function* navigation() {
     const channel = eventChannel(ports.listenView);
     try {
@@ -94,19 +116,14 @@ export function createStudySaga(ports) {
     }
   }
 
-  function* openBranch({ payload: { source, rank } }) {
-    const { review, lines } = yield select((s) => s);
+  function* openBranch({ payload: { source } }) {
+    const review = yield select((s) => s.review);
     const ply = review.clock.ply;
     let base = ply,
       moves,
       label;
     const story = review.evaluation.stories[ply - 1];
-    if (source === 'candidate') {
-      const candidate = lines.games[rank]?.study || lines.suggestions[rank];
-      if (!candidate) return;
-      moves = candidate.history.map((m) => m.lan);
-      label = 'Candidate ' + (rank + 1);
-    } else if (source === 'example' && isExampleMoment(review.study, ply)) {
+    if (source === 'example' && isExampleMoment(review.study, ply)) {
       base = ply - 1;
       moves = ['g2g3', 'd8h4', 'g3h4'];
       label = 'Illustrative line';
@@ -156,7 +173,7 @@ export function createStudySaga(ports) {
       study: { start: fen, history },
       evaluation,
     } = yield select((s) => s.review);
-    if (a.returned.match(action) && !evaluation.pending && !evaluation.error) return;
+    if (!evaluate.match(action) && !evaluation.pending && !evaluation.error) return;
     yield put(a.evalStarted());
     try {
       const kind = history.length ? 'game' : 'position';
@@ -178,34 +195,63 @@ export function createStudySaga(ports) {
     }
   }
 
-  function* variations(action) {
-    if (!analyze.match(action)) {
-      if (!a.returned.match(action) || !(yield select((s) => s.lines.pending))) return;
-    }
+  function* variations() {
+    // Scrubbing can land on an existing child whose search is still running.
+    yield put(a.savedPosition());
+    if ((yield select(currentAnalysis)).pending) return;
     yield put(a.linesStarted());
+    const parent = yield select(activeNode);
+    const parentId = parent.id;
+    const options = parent.analysis.options;
     const fen = yield select(currentFen);
-    const options = yield select((s) => s.options);
+    const game = branchAt(parent.study, parent.ply);
+    const prefix = parent.study.history.slice(0, parent.ply);
+    function candidate(moves, score, complete) {
+      const continuation = [];
+      try {
+        for (const move of moves) continuation.push(game.move(move));
+        return {
+          parentId,
+          score,
+          complete,
+          study: {
+            type: 'pgn',
+            start: parent.study.start,
+            history: prefix.concat(continuation),
+            pgn: game.pgn(),
+            headers: { ...game.header() },
+          },
+        };
+      } finally {
+        for (let i = 0; i < continuation.length; i++) game.undo();
+      }
+    }
     try {
       yield* stream(
         '/eval/previews',
         { fen, ...options, progressive: true },
         function* ({ type, data }) {
-          if (type === 'candidates') {
-            yield put(
-              a.candidates(
-                data.moves.map((move) =>
-                  variationStudy({ startingPosition: data.startingPosition, moves: [move] }),
-                ),
-              ),
-            );
+          if (type === 'candidates')
+            yield put(a.candidatesReceived(data.moves.map((move) => candidate([move], null, false))));
+          if (type === 'line' && data.moves.length) {
+            const previous = yield select((s) => s.review.study);
+            yield put(a.candidatesReceived([candidate(data.moves, data.scores[0], true)]));
+            if (previous !== (yield select((s) => s.review.study))) yield put(evaluate());
           }
-          if (type === 'line')
-            yield put(a.lineReceived({ study: variationStudy(data), scores: data.scores }));
         },
       );
-      yield put(a.linesFinished());
+      yield put(a.linesFinished({ parentId }));
     } catch (error) {
-      yield put(a.linesFinished(error.message));
+      yield put(a.linesFinished({ parentId, error: error.message }));
+    }
+  }
+
+  // A study owns its searches. Navigating the tree keeps each search attached to its source;
+  // replacing the game cancels the entire group and aborts its HTTP streams.
+  function* studySearches() {
+    while (true) {
+      yield take(analyze.type);
+      yield fork(variations);
     }
   }
 
@@ -274,11 +320,8 @@ export function createStudySaga(ports) {
       takeEvery([importStudy.type, newGame.type, reviewExample.type, studyArchive.type], open),
       takeEvery(explore.type, openBranch),
       takeEvery(movePiece.type, drop),
-      takeLatest((act) => boot.match(act) || evaluate.match(act) || studyChanged(act), evaluations),
-      takeLatest(
-        (action) => analyze.match(action) || studyChanged(action) || isMainMove(action),
-        variations,
-      ),
+      takeLatest((act) => a.resumed.match(act) || evaluate.match(act) || studyChanged(act), evaluations),
+      takeLatest([boot.type, a.opened.type], studySearches),
       takeLatest(
         (action) =>
           copy.match(action) || a.format.match(action) || studyChanged(action) || isMainMove(action),
@@ -287,6 +330,8 @@ export function createStudySaga(ports) {
       takeLatest([boot.type, loadMonths.type], months),
       takeLatest([loadGames.type, a.month.type], games),
       takeLatest([a.gamesReady.type, a.page.type, a.month.type], portraits),
+      takeEvery(boot.type, resumeSession),
+      fork(saveOnExit),
       fork(playback),
       fork(navigation),
     ]);
