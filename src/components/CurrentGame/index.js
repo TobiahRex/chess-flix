@@ -11,6 +11,7 @@ import StudyBoard from '../StudyBoard';
 import EvalGraph from '../EvalGraph';
 import AnalysisControls from '../AnalysisControls';
 import MoveList from './MoveList';
+import PositionReading from './PositionReading';
 import MoveStory from './MoveStory';
 import Playback from './Playback';
 
@@ -131,12 +132,17 @@ export default function CurrentGame() {
             <button aria-pressed={tab === 'review'} onClick={() => dispatch(actions.tab('review'))}>
               {parent ? 'Line review' : 'Game review'}
             </button>
+            <button aria-pressed={tab === 'story'} onClick={() => dispatch(actions.tab('story'))}>
+              Position story
+            </button>
             <button aria-pressed={tab === 'lines'} onClick={() => dispatch(actions.tab('lines'))}>
               Engine lines
             </button>
           </div>
           {tab === 'lines' ? (
             <AnalysisControls />
+          ) : tab === 'story' ? (
+            <PositionReading />
           ) : (
             <>
               <MoveStory turn={turn} path={path} />

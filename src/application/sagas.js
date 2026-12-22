@@ -13,6 +13,7 @@ import {
 } from 'redux-saga/effects';
 import { Chess } from 'chess.js';
 import { branchAt, parseStudy, snapshot } from '../domain/study';
+import { createPositionReading } from './positionReading';
 import { activeNode, currentAnalysis } from './positionTree';
 import { examplePgn, isExampleMoment } from '../domain/example';
 import {
@@ -30,6 +31,7 @@ import {
   movePiece,
   newGame,
   reviewExample,
+  retryReading,
   studyArchive,
   explore,
   visibleGames,
@@ -319,6 +321,19 @@ export function createStudySaga(ports) {
     yield all([
       takeEvery([importStudy.type, newGame.type, reviewExample.type, studyArchive.type], open),
       takeEvery(explore.type, openBranch),
+      takeLatest(
+        (act) =>
+          studyChanged(act) ||
+          isMainMove(act) ||
+          a.view.match(act) ||
+          a.tab.match(act) ||
+          a.toggle.match(act) ||
+          a.resumed.match(act) ||
+          a.savedPosition.match(act) ||
+          a.promotion.match(act) ||
+          retryReading.match(act),
+        createPositionReading(ports.readPosition),
+      ),
       takeEvery(movePiece.type, drop),
       takeLatest((act) => a.resumed.match(act) || evaluate.match(act) || studyChanged(act), evaluations),
       takeLatest([boot.type, a.opened.type], studySearches),

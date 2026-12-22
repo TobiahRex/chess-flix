@@ -12,6 +12,7 @@ import {
   visitPosition,
 } from './positionTree';
 
+export const retryReading = createAction('reading/retry');
 export const boot = createAction('app/started');
 export const importStudy = createAction('review/import');
 export const reviewExample = createAction('review/example');
@@ -53,6 +54,7 @@ const slice = createSlice({
     view: 'study',
     tab: 'review',
     showPath: true,
+    reading: {},
     review: {
       revision: 0,
       draft: SAMPLE_PGN,
@@ -79,6 +81,7 @@ const slice = createSlice({
     },
   },
   reducers: {
+    readingChanged(state, { payload }) { state.reading = payload; },
     opened(state, { payload: { study, ply, resetOptions } }) {
       Object.assign(state.review, {
         study,

@@ -27,3 +27,5 @@ Game review pairs the selected move with a plain-language explanation and a turn
 Choose a move in Game review and select **Engine lines → Analyze position**. Each ranked move becomes a child in the position tree. Open a candidate, review its continuation, and analyze again to grow the next level. **Save position** records the current board and move history even without an engine search.
 
 Open **Position tree** beneath playback to jump to a snapshot by move, level, and parent number. The arrows visit snapshots in level order (breadth-first) or depth-first order. Repeating a search reuses children reached by the same move. The current tree survives a reload in the same browser tab. Opening or importing another game starts a new tree.
+
+**Position story** reads the selected board in everyday language. Opening the tab requests an AI reading using a board image and engine-checked facts. Playback pauses readings until the board settles. Returning to a position reuses its reading.
