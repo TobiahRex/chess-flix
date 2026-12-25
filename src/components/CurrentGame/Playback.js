@@ -16,9 +16,8 @@ export default function Playback({ clock, history }) {
         disabled={!history.length}
         onChange={(e) => seek(Number(e.target.value))}
       />
-      <div className="transport">
+      <div className="row">
         <select
-          className="move-picker"
           aria-label="Choose a move"
           value={clock.ply}
           onChange={(e) => seek(Number(e.target.value))}
@@ -30,7 +29,7 @@ export default function Playback({ clock, history }) {
             </option>
           ))}
         </select>
-        <div className="transport-buttons">
+        <div className="row">
           <button disabled={!clock.ply} aria-label="Go to start" onClick={() => seek(0)}>
             ⇤
           </button>
@@ -38,7 +37,6 @@ export default function Playback({ clock, history }) {
             ‹
           </button>
           <button
-            className="play-button"
             disabled={!history.length}
             aria-label={clock.playing ? 'Pause game' : 'Play game'}
             onClick={() => dispatch(actions.toggle())}

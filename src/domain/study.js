@@ -48,7 +48,13 @@ export function branchAt(study, ply) {
 
 export function snapshot(game, type) {
   const history = game.history({ verbose: true });
-  return { history, type, headers: { ...game.header() }, pgn: game.pgn(), start: history[0]?.before || game.fen() };
+  return {
+    history,
+    type,
+    headers: { ...game.header() },
+    pgn: game.pgn(),
+    start: history[0]?.before || game.fen(),
+  };
 }
 
 export function positionAt(study, ply) {
@@ -59,4 +65,13 @@ export function gameFromStudy(study) {
   const game = new Chess(study.start);
   if (study.pgn) game.loadPgn(study.pgn);
   return game;
+}
+
+export function gameTitle(study) {
+  const { White, Black, WhiteElo, BlackElo, Event } = study.headers;
+  if (White && Black && White !== '?' && Black !== '?') {
+    const player = (name, rating) => (rating && rating !== '?' ? name + ' (' + rating + ')' : name);
+    return player(White, WhiteElo) + ' vs. ' + player(Black, BlackElo);
+  }
+  return Event && Event !== '?' ? Event : study.history.length ? 'Game study' : 'New position';
 }

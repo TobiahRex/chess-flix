@@ -1,4 +1,5 @@
 const views = {
+  '#decisions': 'decisions',
   '#archive': 'archive',
   '#study-tools': 'import',
   '#import': 'import',

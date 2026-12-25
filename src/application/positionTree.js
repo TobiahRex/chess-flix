@@ -25,7 +25,7 @@ function appendNode(tree, parent, study, ply, label, evaluation, format) {
     label,
     evaluation,
     format,
-    tab: 'review',
+    tab: 'review', seen: false,
     analysis: emptyAnalysis,
   });
   if (parent !== null) tree.nodes[parent].children.push(id);
@@ -49,7 +49,7 @@ export function capturePosition(state) {
   const { study, clock, evaluation, format } = state.review;
   const { tree } = state;
   const parent = activeNode(state);
-  if (samePosition(parent, study, clock.ply)) return parent;
+  if (samePosition(parent, study, clock.ply)) { parent.seen = true; return parent; }
   let node = parent?.children.map((id) => tree.nodes[id]).find((n) => samePosition(n, study, clock.ply));
   if (!node) {
     node = appendNode(
@@ -63,6 +63,7 @@ export function capturePosition(state) {
     );
   }
   tree.active = node.id;
+  node.seen = true;
   node.tab = state.tab;
   return node;
 }
@@ -90,6 +91,7 @@ export function visitPosition(state, id) {
   if (!node) return;
   storeReview(state);
   state.tree.active = id;
+  node.seen = true;
   Object.assign(state.review, {
     study: saved(node.study),
     evaluation: saved(node.evaluation),

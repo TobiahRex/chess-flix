@@ -1,56 +1,36 @@
-import { useDispatch, useSelector } from 'react-redux';
-import { newGame, reviewExample } from './application/state';
+import { useSelector } from 'react-redux';
 import CurrentGame from './components/CurrentGame';
 import GameSubmission from './components/GameSubmission';
 import GameData from './components/GameData';
 import ChessData from './components/ChessData';
+import GameMenu from './components/GameMenu';
+import SavedDecisions from './components/Decisions/SavedDecisions';
 import './App.css';
 
 const tools = {
   import: { title: 'Import a game', Component: GameSubmission },
   archive: { title: 'Game archive', Component: ChessData },
   notation: { title: 'Export notation', Component: GameData },
+  decisions: { title: 'Saved decisions', Component: SavedDecisions },
 };
 
 export default function App() {
-  const dispatch = useDispatch();
-  const view = useSelector((s) => s.view);
-  const revision = useSelector((s) => s.review.revision);
-  const tool = tools[view];
+  const tool = tools[useSelector((s) => s.view)];
   return (
     <>
-      <header className="masthead">
-        <div className="mast-inner">
-          <a className="brand" href="#study" aria-label="Chess Flix study">
-            <span aria-hidden="true">♞</span>chess<em>flix</em>
-          </a>
-          <details key={view + revision} className="game-menu">
-            <summary>
-              Game menu <span aria-hidden="true">⌄</span>
-            </summary>
-            <nav aria-label="Game menu">
-              <button onClick={() => dispatch(newGame())}>New game</button>
-              <a href="#import">Import PGN or FEN</a>
-              <a href="#archive">Chess.com archive</a>
-              <a href="#notation">Export notation</a>
-              <button onClick={() => dispatch(reviewExample())}>Open narrated example</button>
-            </nav>
-          </details>
-        </div>
+      <header className="app-header row">
+        <a href="#study">Chess Flix</a>
+        <GameMenu />
       </header>
-      <main className="app-main">
+      <main>
         <div className="study-page" aria-hidden={tool ? true : undefined} inert={tool ? '' : undefined}>
           <CurrentGame />
         </div>
         {tool && (
-          <section className="library-view">
-            <a className="back-link" href="#study">
-              ← Back to study
-            </a>
+          <section className="stack">
+            <a href="#study">Back to study</a>
             <h1>{tool.title}</h1>
-            <div className="library-paper">
-              <tool.Component />
-            </div>
+            <tool.Component />
           </section>
         )}
       </main>

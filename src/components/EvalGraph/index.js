@@ -21,19 +21,15 @@ export default function EvalGraph({ scores, history, ply, onSeek }) {
         role="img"
         aria-label="Evaluation across the game"
       >
-        <polygon
-          points={points[0].x + ',56 ' + path + ' ' + points[points.length - 1].x + ',56'}
-          fill="#e4ebdf"
-        />
-        <path d="M0 28H300" stroke="#b7c1b4" strokeDasharray="3 4" />
-        <polyline fill="none" stroke="#638168" strokeWidth="2" points={path} />
+        <path d="M0 28H300" stroke="#999" strokeDasharray="3 4" />
+        <polyline fill="none" stroke="currentColor" strokeWidth="2" points={path} />
         {points.map(({ x, y, label }, i) => (
           <circle
             key={i}
             cx={x}
             cy={y}
             r={ply === i + 1 ? 4.3 : 2.5}
-            fill={ply === i + 1 ? '#a0692b' : '#59765f'}
+            fill={ply === i + 1 ? 'currentColor' : '#666'}
           >
             <title>{label}</title>
           </circle>

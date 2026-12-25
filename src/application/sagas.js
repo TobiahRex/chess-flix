@@ -15,7 +15,8 @@ import { Chess } from 'chess.js';
 import { branchAt, parseStudy, snapshot } from '../domain/study';
 import { createPositionReading } from './positionReading';
 import { activeNode, currentAnalysis } from './positionTree';
-import { examplePgn, isExampleMoment } from '../domain/example';
+import { decisions } from './decisions';
+import { exampleAlternative, examplePgn, isExampleMoment } from '../domain/example';
 import {
   actions as a,
   analyze,
@@ -70,20 +71,27 @@ export function createStudySaga(ports) {
     if (session) yield put(a.resumed(session));
     else yield put(evaluate());
   }
+  let dirty = false;
+  function* flushStudy() {
+    if (!dirty) return;
+    try {
+      yield call(ports.writeStudySession, yield select());
+      dirty = false;
+    } catch { yield put(a.sessionError()); }
+  }
+  function* autosave() {
+    dirty = true;
+    yield delay(250);
+    yield* flushStudy();
+  }
   function* saveOnExit() {
     const channel = eventChannel(ports.listenForPageExit);
     try {
       while (true) {
         yield take(channel);
-        try {
-          yield call(ports.writeStudySession, yield select());
-        } catch {
-          yield put(a.sessionError());
-        }
+        yield* flushStudy();
       }
-    } finally {
-      channel.close();
-    }
+    } finally { channel.close(); }
   }
   function* navigation() {
     const channel = eventChannel(ports.listenView);
@@ -127,7 +135,7 @@ export function createStudySaga(ports) {
     const story = review.evaluation.stories[ply - 1];
     if (source === 'example' && isExampleMoment(review.study, ply)) {
       base = ply - 1;
-      moves = ['g2g3', 'd8h4', 'g3h4'];
+      moves = exampleAlternative;
       label = 'Illustrative line';
     } else if (source === 'before') {
       base = ply - 1;
@@ -346,7 +354,12 @@ export function createStudySaga(ports) {
       takeLatest([loadGames.type, a.month.type], games),
       takeLatest([a.gamesReady.type, a.page.type, a.month.type], portraits),
       takeEvery(boot.type, resumeSession),
+      takeLatest((action) => studyChanged(action) || isMainMove(action) || a.toggle.match(action) ||
+        a.tab.match(action) || a.flip.match(action) || a.speed.match(action) || a.format.match(action) ||
+        a.savedPosition.match(action) || a.traversal.match(action) || a.option.match(action) ||
+        a.linesStarted.match(action) || a.candidatesReceived.match(action) || a.linesFinished.match(action), autosave),
       fork(saveOnExit),
+      fork(decisions, ports),
       fork(playback),
       fork(navigation),
     ]);

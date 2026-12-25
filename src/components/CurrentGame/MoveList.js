@@ -8,19 +8,16 @@ export default memo(function MoveList({ history, ply }) {
   const rows = useMemo(() => groupMoves(history), [history]);
   const seek = (target) => dispatch(actions.seek({ ply: target }));
   return (
-    <div className="move-list">
-      <div className="move-row column-labels"><span>No.</span><span>White</span><span>Black</span></div>
-      {rows.map((row) => (
-        <div className="move-row" key={row.number}>
-          <span className="move-number">{row.number}.</span>
-          {['w', 'b'].map((color) => {
-            const index = row[color];
-            if (index === undefined) return <span key={color} className="empty-move">·</span>;
-            return <button key={color} type="button" className={ply === index + 1 ? 'is-current' : ''}
-              aria-current={ply === index + 1 ? 'step' : undefined} onClick={() => seek(index + 1)}>{history[index].san}</button>;
-          })}
-        </div>
-      ))}
-    </div>
+    <div className="move-list scroll"><table>
+      <thead><tr><th>No.</th><th>White</th><th>Black</th></tr></thead>
+      <tbody>{rows.map((row) => <tr key={row.number}>
+        <th scope="row">{row.number}</th>
+        {['w','b'].map((color) => {
+          const index = row[color];
+          return <td key={color}>{index !== undefined && <button aria-current={ply === index + 1 ? 'step' : undefined}
+            onClick={() => seek(index + 1)}>{history[index].san}</button>}</td>;
+        })}
+      </tr>)}</tbody>
+    </table></div>
   );
 });

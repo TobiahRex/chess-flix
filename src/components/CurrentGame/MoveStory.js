@@ -1,6 +1,6 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { activeNode } from '../../application/positionTree';
-import { actions, explore } from '../../application/state';
+import { actions, explore, compare } from '../../application/state';
 import { moveLabel } from '../../domain/study';
 import { isExampleMoment } from '../../domain/example';
 
@@ -34,49 +34,39 @@ export default function MoveStory({ turn, path }) {
   const followsGame = next && (!story?.reply?.length || next.lan === story.reply[0]);
   const differentReply = story?.reply?.some((uci, index) => uci !== study.history[ply + index]?.lan);
   return (
-    <section className="move-story" aria-label="Move explanation">
-      <div className="move-context">
+    <section className="stack" aria-label="Move explanation">
+      <div className="move-context row">
         <strong>{move ? moveLabel(move) : 'Start'}</strong>
         {branch ? (
           <span>{node.label}</span>
         ) : (
-          (example || turn?.ply === ply) && <span className="moment">Turning point</span>
+          (example || turn?.ply === ply) && <span>Turning point</span>
         )}
       </div>
       <h2>{title}</h2>
       <p>{detail}</p>
-      <div className="story-controls">
+      <div className="row">
+        {(example || (story?.preferred?.length > 0 && story.preferred[0] !== move?.lan)) && (
+          <button onClick={() => dispatch(compare())}>Compare choices</button>
+        )}
         {followsGame && (
-          <button className="primary-button" onClick={() => dispatch(actions.seek({ ply: ply + 1 }))}>
+          <button onClick={() => dispatch(actions.seek({ ply: ply + 1 }))}>
             {ply ? 'Play the reply' : 'First move'} →
           </button>
         )}
         {differentReply && (
-          <button
-            className={followsGame ? 'text-button' : 'primary-button'}
-            onClick={() => dispatch(explore({ source: 'after' }))}
-          >
-            Explore engine reply →
-          </button>
+          <button onClick={() => dispatch(explore({ source: 'after' }))}>Explore engine reply →</button>
         )}
         {path && (
-          <button
-            className="outline-button"
-            aria-pressed={showingPath}
-            onClick={() => dispatch(actions.pathToggled())}
-          >
+          <button aria-pressed={showingPath} onClick={() => dispatch(actions.pathToggled())}>
             {showingPath ? 'Hide path' : 'Show path'}
           </button>
         )}
         {example && !branch ? (
-          <button className="text-button" onClick={() => dispatch(explore({ source: 'example' }))}>
-            Try 2. g3 ↗
-          </button>
+          <button onClick={() => dispatch(explore({ source: 'example' }))}>Try 2. g3 ↗</button>
         ) : (
           story?.preferred?.length > 0 && (
-            <button className="text-button" onClick={() => dispatch(explore({ source: 'before' }))}>
-              Compare moves ↗
-            </button>
+            <button onClick={() => dispatch(explore({ source: 'before' }))}>Explore engine move</button>
           )
         )}
       </div>

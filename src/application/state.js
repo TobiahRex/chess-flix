@@ -12,6 +12,9 @@ import {
   visitPosition,
 } from './positionTree';
 
+export const compare = createAction('decision/compare');
+export const saveTakeaway = createAction('decision/save');
+export const openSavedDecision = createAction('decision/openSaved');
 export const retryReading = createAction('reading/retry');
 export const boot = createAction('app/started');
 export const importStudy = createAction('review/import');
@@ -34,8 +37,12 @@ const SAMPLE_PGN = `[Event "Example game"]
 
 const clock = (speed, playing = false) => ({ ply: 0, speed, playing });
 export const currentFen = (state) => positionAt(state.review.study, state.review.clock.ply);
-export const currentNotation = (state) =>
-  state.review.format === 'fen' ? currentFen(state) : state.review.study.pgn;
+export function currentNotation(state) {
+  const d = state.decision;
+  const study = d ? d.lines[d.side].study : state.review.study;
+  const ply = d ? d.step : state.review.clock.ply;
+  return state.review.format === 'fen' ? positionAt(study, ply) : study.pgn;
+}
 export const PAGE_SIZE = 12;
 export const visibleGames = ({ games, page }) => games.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 export const isMainMove = (action) => actions.seek.match(action) || actions.tick.match(action);
@@ -55,6 +62,9 @@ const slice = createSlice({
     tab: 'review',
     showPath: true,
     reading: {},
+    decision: null,
+    savedDecisions: [],
+    libraryError: false,
     review: {
       revision: 0,
       draft: SAMPLE_PGN,
@@ -81,7 +91,42 @@ const slice = createSlice({
     },
   },
   reducers: {
-    readingChanged(state, { payload }) { state.reading = payload; },
+    readingChanged(state, { payload }) {
+      state.reading = payload;
+    },
+    decisionOpened(state, { payload }) {
+      state.decision = payload;
+      state.review.clock.playing = false;
+      state.review.promotion = null;
+    },
+    decisionClosed(state) {
+      state.decision = null;
+    },
+    decisionSide(state, { payload }) {
+      const d = state.decision;
+      d.side = payload;
+      d.step = Math.min(d.step, d.lines[payload].study.history.length);
+      state.review.copyStatus = '';
+    },
+    decisionStep(state, { payload }) {
+      const d = state.decision;
+      d.step = Math.max(0, Math.min(payload, d.lines[d.side].study.history.length));
+      state.review.copyStatus = '';
+    },
+    decisionNote(state, { payload }) {
+      state.decision.record.note = payload;
+      state.decision.message = '';
+    },
+    decisionMessage(state, { payload }) {
+      state.decision.message = payload;
+    },
+    savedList(state, { payload }) {
+      state.savedDecisions = payload;
+      state.libraryError = false;
+    },
+    libraryFailed(state) {
+      state.libraryError = true;
+    },
     opened(state, { payload: { study, ply, resetOptions } }) {
       Object.assign(state.review, {
         study,
@@ -94,6 +139,7 @@ const slice = createSlice({
         evaluation: newEvaluation(),
       });
       state.tree = emptyTree();
+      state.decision = null;
       state.tab = 'review';
       if (resetOptions) state.options = { depth: 20, previewCount: 3 };
     },
@@ -120,7 +166,7 @@ const slice = createSlice({
       });
     },
     sessionError(state) {
-      state.tree.storageError = 'This tab could not save its position tree for reload.';
+      state.tree.storageError = 'Could not autosave this study on this device.';
     },
     savedPosition(state) {
       capturePosition(state);

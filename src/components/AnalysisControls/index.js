@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { actions, analyze } from '../../application/state';
 import { currentAnalysis } from '../../application/positionTree';
+import CandidatePair from '../Decisions/CandidatePair';
 import { formatScore } from '../../domain/study';
 
 export default function AnalysisControls() {
@@ -10,14 +11,14 @@ export default function AnalysisControls() {
   const nodes = useSelector((s) => s.tree.nodes);
   const count = entries.length;
   return (
-    <section className="analysis-panel" aria-label="Engine lines">
+    <section className="stack" aria-label="Engine lines">
       <h2>Explore this position</h2>
-      <div className="analysis-settings">
+      <div className="stack">
         {[
           ['Line length', 'depth', depth, 40],
           ['Candidate lines', 'previewCount', previewCount, 6],
         ].map(([label, name, value, max]) => (
-          <label key={name}>
+          <label className="row" key={name}>
             {label}
             <strong>
               {value}
@@ -33,11 +34,7 @@ export default function AnalysisControls() {
           </label>
         ))}
       </div>
-      <button
-        className="primary-button analyze-button"
-        disabled={pending}
-        onClick={() => dispatch(analyze())}
-      >
+      <button disabled={pending} onClick={() => dispatch(analyze())}>
         {pending ? 'Analyzing…' : 'Analyze position'}
       </button>
       {error && (
@@ -51,16 +48,22 @@ export default function AnalysisControls() {
         </p>
       )}
       {finished && !count && <p role="status">This position has ended. There are no candidate lines.</p>}
-      <div className="candidate-list">
+      {count > 0 && (
+        <small>
+          {entries.filter(({ id }) => nodes[id].seen).length} of {count} candidates viewed
+        </small>
+      )}
+      <CandidatePair entries={entries} nodes={nodes} />
+      <div className="stack">
         {entries.map(({ id, score }, rank) => {
           const node = nodes[id];
           const [first, ...rest] = node.study.history.slice(node.ply - 1);
           return (
             <button key={first.lan} className="candidate" onClick={() => dispatch(actions.visited(id))}>
-              <span className="rank">{rank + 1}</span>
+              <span>{rank + 1}. </span>
               <span>
                 <strong>{first.san}</strong>
-                <small>{rest.map((m) => m.san).join(' ') || 'Study this move'}</small>
+                <small> {rest.map((m) => m.san).join(' ') || 'Study this move'}</small>
               </span>
               <span>{score && formatScore(score)} ↗</span>
             </button>

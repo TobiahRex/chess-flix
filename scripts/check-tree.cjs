@@ -97,6 +97,9 @@ module.exports = async function checkTree(page) {
   const [deepA, deepB] = await expand(leftA);
   await candidates.nth(1).click();
   await checkPosition(deepB);
+  await button('Next unvisited position').click();
+  await checkPosition(right);
+  await visit(deepB);
   await parent();
   await checkPosition(leftA);
   await parent();

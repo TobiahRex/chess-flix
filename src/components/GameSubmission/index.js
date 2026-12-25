@@ -6,9 +6,9 @@ export default function GameSubmission() {
   const text = useSelector((s) => s.review.draft);
   const error = useSelector((s) => s.review.importError);
   return (
-    <section className="import-panel">
+    <section className="import-panel stack">
       <label htmlFor="game-input">Game or position</label>
-      <p className="help">Paste PGN for a full game or FEN for a single position.</p>
+      <p >Paste PGN for a full game or FEN for a single position.</p>
       <textarea
         id="game-input"
         value={text}
@@ -24,7 +24,7 @@ export default function GameSubmission() {
         </p>
       )}
       <button
-        className="primary-button import-button"
+        className="import-button"
         disabled={!text.trim()}
         onClick={() => dispatch(importStudy(text))}
       >

@@ -26,6 +26,12 @@ Game review pairs the selected move with a plain-language explanation and a turn
 
 Choose a move in Game review and select **Engine lines → Analyze position**. Each ranked move becomes a child in the position tree. Open a candidate, review its continuation, and analyze again to grow the next level. **Save position** records the current board and move history even without an engine search.
 
-Open **Position tree** beneath playback to jump to a snapshot by move, level, and parent number. The arrows visit snapshots in level order (breadth-first) or depth-first order. Repeating a search reuses children reached by the same move. The current tree survives a reload in the same browser tab. Opening or importing another game starts a new tree.
+Open **Position tree** beneath playback to jump to a snapshot by move, level, and parent number. The arrows visit snapshots in level order (breadth-first) or depth-first order. Repeating a search reuses children reached by the same move. Next unvisited position visits the shallowest remaining snapshot. The study autosaves in this browser, including games without snapshots. Reloading restores the tab’s study; a fresh tab resumes the most recently saved one. Opening another game starts a new tree.
 
-**Position story** reads the selected board in everyday language. Opening the tab requests an AI reading using a board image and engine-checked facts. Playback pauses readings until the board settles. Returning to a position reuses its reading.
+## Comparing a decision
+
+Choose **Compare choices** in the opening example or select a pair after analyzing an engine position. Switch A/B to change the board at the same step when both lines extend that far. Starting position takes you to their common board. **Save decision** keeps both lines and your takeaway in this browser. Open them from **Game menu → Saved decisions**.
+
+The study layout is composed in `src/components/CurrentGame/index.js`. The board, transport, review panel, and decision controls use native HTML with row/stack layout rules in `src/App.css`.
+
+When enabled at build time with `REACT_APP_POSITION_STORY=true` and a configured API, **Position story** reads the selected board in everyday language. Opening the tab requests an AI reading using a board image and engine-checked facts. Playback pauses readings until the board settles. Returning to a position reuses its reading.

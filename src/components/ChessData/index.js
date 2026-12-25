@@ -16,10 +16,10 @@ export default function ChessData() {
   const pageCount = Math.ceil(games.length / PAGE_SIZE);
 
   return (
-    <div className="archive-content">
-      <div className="archive-intro"><h2>TobiahsRex</h2><span>Chess.com</span></div>
+    <div className="stack">
+      <div className="row"><h2>TobiahsRex</h2><span>Chess.com</span></div>
 
-      <div className="archive-controls">
+      <div className="archive-controls row">
         <label htmlFor="year-select">Choose an archive month</label>
         <select
           id="year-select"
@@ -35,37 +35,37 @@ export default function ChessData() {
         </button>
       </div>
 
-      {error && <p className="archive-message" role="status">{error} {!archives.length && <button className="quiet-button" onClick={() => dispatch(loadMonths())}>Retry archive</button>}</p>}
+      {error && <p className="archive-message" role="status">{error} {!archives.length && <button  onClick={() => dispatch(loadMonths())}>Retry archive</button>}</p>}
       {!error && games.length === 0 && !fetchingGames && (
         <div className="archive-empty">Choose a month to bring one of your games into the review board.</div>
       )}
       {games.length > 0 && (
-        <div className="archive-results">
-          <div className="archive-results-heading"><strong>{formatArchiveMonth(archiveLink)}</strong><span>{games.length} games</span></div>
-          <div className="archive-game-list">
+        <div className="stack">
+          <div className="row"><strong>{formatArchiveMonth(archiveLink)}</strong><span>{games.length} games</span></div>
+          <div className="stack">
             {visibleGames(archive).map((game, index) => (
-              <article className="archive-game-card" key={`${game.url}-${index}`}>
-                <div className="archive-matchup">
+              <article className="archive-game-card stack" key={`${game.url}-${index}`}>
+                <div className="row">
                   <Player player={game.white} color="white" avatar={avatars[game.white.username]} />
                   <span className="versus">vs</span>
                   <Player player={game.black} color="black" avatar={avatars[game.black.username]} />
                 </div>
-                <div className="archive-game-meta">
-                  <span className={`result-tag result-${String(game.result || '').toLowerCase()}`}>{game.result || 'Game'}</span>
+                <div className="row">
+                  <span >{game.result || 'Game'}</span>
                   <span>{game.time_class || 'Chess'} · {game.time_control || '—'}</span>
                   <span>{game.end_time || ''}</span>
                 </div>
-                <div className="archive-game-actions">
-                  <button className="primary-button" type="button" onClick={() => dispatch(studyArchive(game.pgn))}>Study this game</button>
+                <div className="row">
+                  <button  type="button" onClick={() => dispatch(studyArchive(game.pgn))}>Study this game</button>
                   <a href={game.url} target="_blank" rel="noreferrer">Chess.com ↗</a>
                 </div>
               </article>
             ))}
           </div>
-          {pageCount > 1 && <nav aria-label="Archive pages" className="archive-controls">
-            <button className="quiet-button" disabled={!page} onClick={() => dispatch(actions.page(page - 1))}>Previous page</button>
+          {pageCount > 1 && <nav aria-label="Archive pages" className="archive-controls row">
+            <button  disabled={!page} onClick={() => dispatch(actions.page(page - 1))}>Previous page</button>
             <span>{page + 1} / {pageCount}</span>
-            <button className="quiet-button" disabled={page + 1 >= pageCount} onClick={() => dispatch(actions.page(page + 1))}>Next page</button>
+            <button  disabled={page + 1 >= pageCount} onClick={() => dispatch(actions.page(page + 1))}>Next page</button>
           </nav>}
         </div>
       )}

@@ -129,3 +129,28 @@ test('an early candidate receives its continuation without moving the board or i
   apply(actions.returned());
   expect(state.review.clock.ply).toBe(2);
 });
+
+test('a study with no snapshots round-trips with its imported game and cursor', () => {
+  const { encodeSession, decodeSession } = require('./infrastructure/studySession');
+  const study = snapshot(parseStudy('1. d4 d5 2. c4').game, 'pgn');
+  const state = reducer(undefined, actions.opened({ study, ply: 2 }));
+  const restored = decodeSession(encodeSession(state));
+  expect(restored.tree.nodes).toHaveLength(0);
+  expect(restored.cursor.ply).toBe(2);
+  expect(restored.cursor.study.pgn).toBe(study.pgn);
+});
+
+test('the paired lines start on the same board and can have different outcomes', () => {
+  const { exampleStudy, exampleAlternative } = require('./domain/example');
+  const { openDecision, makeDecision } = require('./domain/decision');
+  const paired = openDecision(makeDecision(exampleStudy, 2, [['g2g4','d8h4'], exampleAlternative], 'Example'));
+  expect(paired.lines.map(({ study }) => study.start)).toEqual([paired.record.start, paired.record.start]);
+  expect(paired.lines[0].study.history[1].san).toBe('Qh4#');
+  expect(paired.lines[1].study.history[2].san).toBe('gxh4');
+  expect(paired.record.explanation).toMatch(/checkmate/);
+  let state = reducer(undefined, actions.decisionOpened(paired));
+  state = reducer(state, actions.decisionSide(1));
+  state = reducer(state, actions.decisionStep(3));
+  state = reducer(state, actions.decisionSide(0));
+  expect(state.decision.step).toBe(2);
+});

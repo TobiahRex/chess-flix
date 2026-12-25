@@ -18,12 +18,15 @@ export default function PositionTree() {
   );
   const ids = useMemo(() => (expanded ? traverse(nodes, order) : []), [expanded, nodes, order]);
   const current = ids.indexOf(active);
+  const nextUnvisited = useMemo(
+    () =>
+      expanded ? traverse(nodes, 'breadth').find((id) => id !== active && !nodes[id].seen) : undefined,
+    [expanded, nodes, active],
+  );
   const visit = (id) => dispatch(actions.visited(id));
   return (
-    <nav className="position-tree" aria-label="Position snapshots">
-      <button className="text-button save-position" onClick={() => dispatch(actions.savedPosition())}>
-        Save position
-      </button>
+    <nav className="position-tree stack" aria-label="Position snapshots">
+      <button onClick={() => dispatch(actions.savedPosition())}>Save position</button>
       <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary>
           Position tree <span>{nodes.length}</span>
@@ -33,7 +36,7 @@ export default function PositionTree() {
             <p>Save this position or analyze it to start a tree.</p>
           ) : (
             <>
-              <div className="tree-controls">
+              <div className="row">
                 <select
                   aria-label="Traversal order"
                   value={order}
@@ -60,7 +63,10 @@ export default function PositionTree() {
                   →
                 </button>
               </div>
-              <ol className="tree-list" aria-label="Snapshots in traversal order">
+              <button disabled={nextUnvisited === undefined} onClick={() => visit(nextUnvisited)}>
+                Next unvisited position
+              </button>
+              <ol className="tree-list scroll" aria-label="Snapshots in traversal order">
                 {ids.map((id) => {
                   const node = nodes[id];
                   return (
@@ -72,10 +78,10 @@ export default function PositionTree() {
                         data-parent={node.parent}
                         data-level={node.level}
                       >
-                        <span className="tree-depth">Level {node.level}</span>
+                        <span>Level {node.level} · </span>
                         <strong>{positionLabel(node)}</strong>
                         <small>
-                          #{id + 1}
+                          · #{id + 1}
                           {node.parent !== null && ' ← #' + (node.parent + 1)}
                         </small>
                       </button>

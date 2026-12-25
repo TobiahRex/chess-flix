@@ -6,7 +6,6 @@ const key = 'chess-flix.position-tree.v1';
 
 // Keep one PGN per distinct line. Scores and move stories can be streamed again.
 export function encodeSession({ tree, review, tab, options }) {
-  if (!tree.nodes.length) return null;
   const studies = [];
   const indices = new Map();
   function index(study) {
@@ -17,14 +16,14 @@ export function encodeSession({ tree, review, tab, options }) {
     }
     return indices.get(identity);
   }
-  const nodes = tree.nodes.map(({ parent, study, ply, label, format, tab, analysis }) => ({
+  const nodes = tree.nodes.map(({ parent, study, ply, label, format, tab, analysis, seen }) => ({
     parent,
     study: index(study),
     ply,
     label,
     format,
     tab,
-    analysis,
+    analysis, seen: Boolean(seen),
   }));
   return JSON.stringify({
     nodes,
@@ -73,6 +72,7 @@ export function decodeSession(text) {
     const node = {
       ...record,
       id,
+      seen: record.seen ?? id === data.active,
       study: lineAt(record.study, record.ply),
       level: parent ? parent.level + 1 : 0,
       children: [],
@@ -83,7 +83,7 @@ export function decodeSession(text) {
     if (parent) parent.children.push(id);
   }
   if (
-    !nodes[data.active] ||
+    (nodes.length ? !nodes[data.active] : data.active !== null) ||
     nodes.some((n) => n.analysis.entries.some((e) => nodes[e.id]?.parent !== n.id))
   ) {
     throw Error('Invalid snapshot tree');
@@ -97,17 +97,20 @@ export function decodeSession(text) {
 }
 
 export function readStudySession() {
-  try {
-    return decodeSession(window.sessionStorage.getItem(key));
-  } catch {
-    return null;
+  // Prefer this tab's cursor; a new tab resumes the latest saved study on this device.
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    try {
+      const session = decodeSession(window[storage].getItem(key));
+      if (session) return session;
+    } catch { /* Try the other store when one is unavailable or contains an older, unreadable record. */ }
   }
+  return null;
 }
 
 export function writeStudySession(state) {
   const text = encodeSession(state);
-  if (text) window.sessionStorage.setItem(key, text);
-  else window.sessionStorage.removeItem(key);
+  window.sessionStorage.setItem(key, text);
+  window.localStorage.setItem(key, text);
 }
 
 export function listenForPageExit(notify) {
