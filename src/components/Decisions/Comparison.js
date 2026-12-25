@@ -8,9 +8,6 @@ export function ComparisonPlayback() {
   const seek = (n) => dispatch(actions.decisionStep(n));
   return (
     <div className="row" role="group" aria-label="Compare continuation">
-      <button disabled={!step} onClick={() => seek(0)}>
-        Starting position
-      </button>
       <button disabled={!step} onClick={() => seek(step - 1)}>
         Previous step
       </button>

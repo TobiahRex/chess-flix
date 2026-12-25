@@ -5,6 +5,8 @@ import { actions, movePiece } from '../../application/state';
 import { formatScore, positionAt } from '../../domain/study';
 import { replyPath } from '../../domain/example';
 import StudyBoard from '../StudyBoard';
+import { displayedPly, displayedStudy } from '../../application/layers';
+import { PositionActions } from './LayerControls';
 
 function PromotionPicker({ promotion }) {
   const dispatch = useDispatch();
@@ -25,8 +27,8 @@ export default function BoardSurface() {
   const review = useSelector((s) => s.review);
   const decision = useSelector((s) => s.decision);
   const showPath = useSelector((s) => s.showPath);
-  const study = decision ? decision.lines[decision.side].study : review.study;
-  const ply = decision ? decision.step : review.clock.ply;
+  const study = useSelector(displayedStudy);
+  const ply = useSelector(displayedPly);
   const fen = positionAt(study, ply);
   const move = study.history[ply - 1];
   const score = decision ? null : ply ? review.evaluation.scores[ply - 1] : review.evaluation.start;
@@ -63,6 +65,7 @@ export default function BoardSurface() {
             : side + ' to move'}
         </strong>
         <button onClick={() => dispatch(actions.flip())}>Flip board</button>
+        <PositionActions />
       </div>
       <StudyBoard
         key={review.revision}

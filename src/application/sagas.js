@@ -40,6 +40,9 @@ import {
 
 const studyChanged = (action) =>
   a.opened.match(action) ||
+  a.layerForked.match(action) ||
+  a.layerSelected.match(action) ||
+  a.positionReset.match(action) ||
   a.branchOpened.match(action) ||
   a.returned.match(action) ||
   a.visited.match(action) ||
@@ -344,7 +347,7 @@ export function createStudySaga(ports) {
       ),
       takeEvery(movePiece.type, drop),
       takeLatest((act) => a.resumed.match(act) || evaluate.match(act) || studyChanged(act), evaluations),
-      takeLatest([boot.type, a.opened.type], studySearches),
+      takeLatest([boot.type, a.opened.type, a.layerForked.type, a.layerSelected.type], studySearches),
       takeLatest(
         (action) =>
           copy.match(action) || a.format.match(action) || studyChanged(action) || isMainMove(action),
@@ -357,6 +360,8 @@ export function createStudySaga(ports) {
       takeLatest((action) => studyChanged(action) || isMainMove(action) || a.toggle.match(action) ||
         a.tab.match(action) || a.flip.match(action) || a.speed.match(action) || a.format.match(action) ||
         a.savedPosition.match(action) || a.traversal.match(action) || a.option.match(action) ||
+        a.pathToggled.match(action) || a.decisionOpened.match(action) || a.decisionClosed.match(action) ||
+        a.decisionSide.match(action) || a.decisionStep.match(action) || a.decisionNote.match(action) ||
         a.linesStarted.match(action) || a.candidatesReceived.match(action) || a.linesFinished.match(action), autosave),
       fork(saveOnExit),
       fork(decisions, ports),

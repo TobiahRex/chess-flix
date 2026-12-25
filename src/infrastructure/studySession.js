@@ -1,11 +1,13 @@
 import { Chess } from 'chess.js';
 import { snapshot } from '../domain/study';
+import { openDecision } from '../domain/decision';
+import { captureLayer, emptyLayers } from '../application/layers';
 import { newEvaluation } from '../application/positionTree';
 
 const key = 'chess-flix.position-tree.v1';
 
 // Keep one PGN per distinct line. Scores and move stories can be streamed again.
-export function encodeSession({ tree, review, tab, options }) {
+export function encodeSession(state) {
   const studies = [];
   const indices = new Map();
   function index(study) {
@@ -16,40 +18,32 @@ export function encodeSession({ tree, review, tab, options }) {
     }
     return indices.get(identity);
   }
-  const nodes = tree.nodes.map(({ parent, study, ply, label, format, tab, analysis, seen }) => ({
-    parent,
-    study: index(study),
-    ply,
-    label,
-    format,
-    tab,
-    analysis, seen: Boolean(seen),
-  }));
+  function pack({ tree, cursor, tab, options, decision, showPath }) {
+    return {
+      nodes: tree.nodes.map(({ parent, study, ply, label, format, tab, analysis, seen }) => ({
+        parent, study: index(study), ply, label, format, tab, analysis, seen: Boolean(seen),
+      })),
+      active: tree.active, order: tree.order, options, tab, showPath,
+      cursor: {
+        study: index(cursor.study), ply: cursor.ply, format: cursor.format,
+        speed: cursor.speed, orientation: cursor.orientation,
+      },
+      decision: decision && { record: decision.record, side: decision.side, step: decision.step },
+    };
+  }
   return JSON.stringify({
-    nodes,
-    studies,
-    active: tree.active,
-    order: tree.order,
-    options,
-    tab,
-    cursor: {
-      study: index(review.study),
-      ply: review.clock.ply,
-      format: review.format,
-      speed: review.clock.speed,
-      orientation: review.orientation,
+    ...pack(captureLayer(state)),
+    layers: {
+      active: state.layers.active,
+      items: state.layers.items.map(({ parent, label, session }) => ({
+        parent, label, session: session && pack(session),
+      })),
     },
+    studies,
   });
 }
 
-export function decodeSession(text) {
-  if (!text) return null;
-  const data = JSON.parse(text);
-  const studies = data.studies.map(({ start, pgn, type }) => {
-    const game = new Chess(start);
-    if (pgn) game.loadPgn(pgn);
-    return snapshot(game, type);
-  });
+function unpack(data, studies) {
   const nodes = [];
   function lineAt(index, ply) {
     const study = studies[index];
@@ -88,12 +82,40 @@ export function decodeSession(text) {
   ) {
     throw Error('Invalid snapshot tree');
   }
+  let decision = null;
+  if (data.decision) {
+    const { record, side, step } = data.decision;
+    decision = openDecision(record);
+    if (!decision.lines[side] || !Number.isInteger(step) || step < 0 ||
+        step > decision.lines[side].study.history.length) throw Error('Invalid comparison cursor');
+    Object.assign(decision, { side, step });
+  }
   return {
     tree: { nodes, active: data.active, order: data.order },
-    tab: data.tab,
-    options: data.options,
+    tab: data.tab, options: data.options, showPath: data.showPath, decision,
     cursor: { ...data.cursor, study: lineAt(data.cursor.study, data.cursor.ply) },
   };
+}
+
+export function decodeSession(text) {
+  if (!text) return null;
+  const data = JSON.parse(text);
+  const studies = data.studies.map(({ start, pgn, type }) => {
+    const game = new Chess(start);
+    if (pgn) game.loadPgn(pgn);
+    return snapshot(game, type);
+  });
+  const current = unpack(data, studies);
+  if (!data.layers) return { ...current, layers: emptyLayers() };
+  const { active, items } = data.layers;
+  if (!Number.isInteger(active) || !items[active]) throw Error('Invalid active layer');
+  const layers = items.map(({ parent, label, session }, id) => {
+    if (id === 0 ? parent !== null : !Number.isInteger(parent) || parent < 0 || parent >= id)
+      throw Error('Invalid parent layer');
+    if ((id !== active) !== Boolean(session)) throw Error('Invalid saved layer');
+    return { parent, label, session: session && unpack(session, studies) };
+  });
+  return { ...current, layers: { active, items: layers } };
 }
 
 export function readStudySession() {

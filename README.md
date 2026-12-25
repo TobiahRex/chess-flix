@@ -30,7 +30,11 @@ Open **Position tree** beneath playback to jump to a snapshot by move, level, an
 
 ## Comparing a decision
 
-Choose **Compare choices** in the opening example or select a pair after analyzing an engine position. Switch A/B to change the board at the same step when both lines extend that far. Starting position takes you to their common board. **Save decision** keeps both lines and your takeaway in this browser. Open them from **Game menu → Saved decisions**.
+Choose **Compare choices** in the opening example or select a pair after analyzing an engine position. Switch A/B to change the board at the same step when both lines extend that far. **Reset position** takes you to their common board. **Save decision** keeps both lines and your takeaway in this browser. Open them from **Game menu → Saved decisions**.
+
+**Fork** opens a child study at the displayed position, with its own move list and snapshot tree. You can fork again from any layer. **Parent layer** resumes the parent at its last move or comparison step. **Reopen fork** resumes a child. The current study and its layers survive a reload in this browser.
+
+During ordinary review, **Reset position** returns to the starting board of the current study or fork. Its recorded moves, snapshots, and children remain available for replay.
 
 The study layout is composed in `src/components/CurrentGame/index.js`. The board, transport, review panel, and decision controls use native HTML with row/stack layout rules in `src/App.css`.
 

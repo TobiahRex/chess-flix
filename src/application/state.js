@@ -2,6 +2,7 @@ import { createAction, createSlice } from '@reduxjs/toolkit';
 import { exampleStudy } from '../domain/example';
 import { positionAt } from '../domain/study';
 import { emptyTree } from '../domain/positionTree';
+import { displayedPly, displayedStudy, emptyLayers, forkLayer, restoreLayer, selectLayer } from './layers';
 import {
   activeNode,
   capturePosition,
@@ -38,10 +39,8 @@ const SAMPLE_PGN = `[Event "Example game"]
 const clock = (speed, playing = false) => ({ ply: 0, speed, playing });
 export const currentFen = (state) => positionAt(state.review.study, state.review.clock.ply);
 export function currentNotation(state) {
-  const d = state.decision;
-  const study = d ? d.lines[d.side].study : state.review.study;
-  const ply = d ? d.step : state.review.clock.ply;
-  return state.review.format === 'fen' ? positionAt(study, ply) : study.pgn;
+  const study = displayedStudy(state);
+  return state.review.format === 'fen' ? positionAt(study, displayedPly(state)) : study.pgn;
 }
 export const PAGE_SIZE = 12;
 export const visibleGames = ({ games, page }) => games.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -78,6 +77,7 @@ const slice = createSlice({
       evaluation: newEvaluation(),
     },
     tree: emptyTree(),
+    layers: emptyLayers(),
     options: { depth: 20, previewCount: 3 },
     archive: {
       months: [],
@@ -139,6 +139,7 @@ const slice = createSlice({
         evaluation: newEvaluation(),
       });
       state.tree = emptyTree();
+      state.layers = emptyLayers();
       state.decision = null;
       state.tab = 'review';
       if (resetOptions) state.options = { depth: 20, previewCount: 3 };
@@ -155,15 +156,20 @@ const slice = createSlice({
     pathToggled(state) {
       state.showPath = !state.showPath;
     },
-    resumed(state, { payload: { tree, cursor, options, tab } }) {
-      Object.assign(state, { tree, options, tab });
-      Object.assign(state.review, {
-        study: cursor.study,
-        format: cursor.format,
-        orientation: cursor.orientation,
-        clock: { ply: cursor.ply, playing: false, speed: cursor.speed },
-        evaluation: newEvaluation(),
-      });
+    resumed(state, { payload }) {
+      restoreLayer(state, payload);
+      state.layers = payload.layers ?? emptyLayers();
+    },
+    layerForked: forkLayer,
+    layerSelected: selectLayer,
+    positionReset(state) {
+      if (state.decision) {
+        state.decision.step = 0;
+      } else {
+        visitPosition(state, 0);
+        changePly(state, 0, true);
+      }
+      state.review.copyStatus = '';
     },
     sessionError(state) {
       state.tree.storageError = 'Could not autosave this study on this device.';

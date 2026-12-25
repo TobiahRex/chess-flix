@@ -5,6 +5,7 @@ import BoardSurface from './BoardSurface';
 import Playback from './Playback';
 import PositionTree from './PositionTree';
 import ReviewPanel from './ReviewPanel';
+import { LayerNavigation } from './LayerControls';
 
 function StudyHeading() {
   const game = useSelector((s) => s.tree.nodes[0]?.study || s.review.study);
@@ -38,6 +39,7 @@ export default function CurrentGame() {
   return (
     <section className="stack" aria-labelledby="study-title">
       <StudyHeading />
+      <LayerNavigation />
       <div className="workspace">
         <section className="stack" aria-label="Study board">
           <BoardSurface />

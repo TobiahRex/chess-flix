@@ -204,6 +204,7 @@ async function check(page) {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     if (await page.getByRole('button', { name: 'Position story', exact: true }).isVisible()) await require('./check-reading.cjs')(page);
     await require('./check-decisions.cjs')(page);
+    await require('./check-layers.cjs')(page);
     await require('./check-tree.cjs')(page);
     await check(page);
     assert.deepEqual(errors, []);

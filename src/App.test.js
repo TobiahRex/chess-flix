@@ -154,3 +154,54 @@ test('the paired lines start on the same board and can have different outcomes',
   state = reducer(state, actions.decisionSide(0));
   expect(state.decision.step).toBe(2);
 });
+
+test('layers isolate searches and preserve independent positions through reset and reload', () => {
+  const { encodeSession, decodeSession } = require('./infrastructure/studySession');
+  const { currentFen } = require('./application/state');
+  const game = new Chess('7k/8/5K2/8/8/8/8/R7 b - - 0 34');
+  const start = game.fen();
+  game.move('Kh7');
+  let state = reducer(undefined, actions.opened({ study: snapshot(game, 'pgn'), ply: 1 }));
+  const apply = (a) => { state = reducer(state, a); };
+  apply(actions.tab('lines'));
+  apply(actions.linesStarted());
+  apply(actions.layerForked());
+  expect(currentFen(state)).toBe(game.fen());
+  expect(state.tree.nodes).toHaveLength(0);
+  const child = new Chess(game.fen());
+  const move = child.move('Rh1+');
+  apply(actions.movePlayed({ move, pgn: child.pgn(), headers: child.header() }));
+  apply(actions.savedPosition());
+  apply(actions.layerForked());
+  expect(currentFen(state)).toBe(child.fen());
+  const restored = decodeSession(encodeSession(state));
+  state = reducer(undefined, actions.resumed(restored));
+  apply(actions.layerSelected(1));
+  expect(currentFen(state)).toBe(child.fen());
+  apply(actions.positionReset());
+  expect(currentFen(state)).toBe(game.fen());
+  expect(state.tree.nodes).toHaveLength(1);
+  expect(state.review.study.history[0].san).toBe('Rh1+');
+  apply(actions.layerSelected(0));
+  expect(currentFen(state)).toBe(game.fen());
+  expect(state.tab).toBe('lines');
+  expect(activeNode(state).analysis).toMatchObject({ pending: false, finished: false });
+  apply(actions.positionReset());
+  expect(currentFen(state)).toBe(start);
+  expect(state.review.study.history[0].san).toBe('Kh7');
+  apply(actions.layerForked());
+  expect(state.layers.items.map((l) => l.parent)).toEqual([null, 0, 1, 0]);
+  expect(currentFen(state)).toBe(start);
+});
+
+test('a pre-layer autosave loads as the main study', () => {
+  const { encodeSession, decodeSession } = require('./infrastructure/studySession');
+  const state = reducer(undefined, actions.savedPosition());
+  const old = JSON.parse(encodeSession(state));
+  delete old.layers;
+  const restored = reducer(undefined, actions.resumed(decodeSession(JSON.stringify(old))));
+  expect(restored.layers.active).toBe(0);
+  expect(restored.layers.items).toHaveLength(1);
+  expect(restored.review.clock.ply).toBe(state.review.clock.ply);
+  expect(restored.tree.nodes).toHaveLength(1);
+});
